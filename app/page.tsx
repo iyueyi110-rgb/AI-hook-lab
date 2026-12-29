@@ -546,7 +546,11 @@ export default function Home() {
       adoptCreativeTask(rootTaskId, adopted ? current : undefined);
       const sameBatch = rootTaskId === currentBatchContext?.rootTaskId;
       const owningTopic = topicQueue.items.find((item) => item.activeRootTaskId === rootTaskId);
-      if (owningTopic && adopted && current) topicQueue.patch(owningTopic.id, { status: "finalized", adoptedHookSnapshot: { id, text: current.text } });
+      if (owningTopic) topicQueue.patch(owningTopic.id, {
+        status: adopted ? "finalized" : "reviewing",
+        adoptedHookSnapshot: adopted && current ? { id, text: current.text } : undefined,
+        progressionPlan: undefined,
+      });
       if (sameBatch) {
         setProgressionPlan(null);
         setHooks((prev) => prev.map((hook) => ({ ...hook, adopted: adopted && hook.id === id })));
@@ -793,7 +797,10 @@ export default function Home() {
           </div>}
           {progressionError && <p role="alert" className="text-sm text-[var(--color-danger)]">{progressionError}</p>}
           {activeTask?.adoptedHookId && <AdoptionBanner text={activeTask.editedFinalText ?? activeTask.originalText ?? ""} original={activeTask.originalText ?? ""} wordLimit={activeTask.frozenBrief.wordLimit ?? 80}
-            onEdit={(value) => editCreativeFinal(activeTask.rootTaskId, value)} onRestore={() => editCreativeFinal(activeTask.rootTaskId, undefined)}
+            onEdit={(value) => { editCreativeFinal(activeTask.rootTaskId, value); setProgressionPlan(null);
+              if (activeTopicId) topicQueue.patch(activeTopicId, { progressionPlan: undefined }); }}
+            onRestore={() => { editCreativeFinal(activeTask.rootTaskId, undefined); setProgressionPlan(null);
+              if (activeTopicId) topicQueue.patch(activeTopicId, { progressionPlan: undefined }); }}
             onCancel={() => handleToggleAdopted(activeTask.adoptedHookId!)} onAdvance={() => { const candidate = history.flatMap((item) => item.hooks).find((hook) => hook.id === activeTask.adoptedHookId) ?? hooks.find((hook) => hook.id === activeTask.adoptedHookId); if (candidate) void fetchProgression("plan", candidate); }} />}
           {progressionLoading && <p role="status" className="editorial-panel p-3 text-sm">正在推进话题…</p>}
           {progressionPlan && <TopicProgressionPanel plan={progressionPlan} facts={factEntries} onFactChange={(step, value) => { const next = { ...factEntries, [step]: value }; setFactEntries(next);
