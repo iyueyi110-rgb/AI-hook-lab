@@ -47,3 +47,38 @@ test("replaces model-invented figures even when another number is grounded", asy
   assert.ok(!Array.isArray(output));
   assert.match(output.bridgeSentence, /2026年坚持\[填入真实数据\]/);
 });
+
+
+test("keeps idioms and grounded equivalent Chinese numerals without allowing invented figures", async () => {
+  const response = { plans: [{ bridgeSentence: "一年四季都要整理，近几年更多人提到事半功倍；百元内改造，两年回本",
+    beats: [{ goal: "素材", outline: "100元预算" }, { goal: "做法", outline: "两年回本" }],
+    engagementCue: "你会怎么做？", followUpTopics: [
+      { type: "pitfall", title: "避坑", relation: "起点" },
+      { type: "deep_dive", title: "深挖", relation: "延伸" },
+      { type: "variant", title: "变体", relation: "不同场景" },
+    ] }] };
+  const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan",
+    factConstraints: ["预算实际是 100 元"], adoptedHookId: "h3", adoptedHookText: "厨房改造怎么做" }), {
+    provider: { generate: async () => response },
+  });
+  assert.ok(!Array.isArray(output));
+  assert.match(output.bridgeSentence, /一年四季.*近几年.*事半功倍.*百元内/);
+  assert.match(output.bridgeSentence, /填入真实数据/);
+  assert.equal(output.beats[0]!.outline, "100元预算");
+  assert.match(output.beats[1]!.outline, /填入真实数据/);
+});
+
+test("accepts short labels and truncates long labels without losing platform context", async () => {
+  const angles = ["conflict_scene", "counter_intuitive", "concrete_constraint"].map((angleType) => ({
+    angleType, label: "新手用这个办法快速打理厨房空间与客厅阳台收纳", framedTopic: "厨房收纳", suggestedAudience: "新手", rationale: "有具体场景", factSlotPrompt: "说出实际细节",
+  }));
+  let prompt = "";
+  const output = await generateTopicProgression(input, { provider: { generate: async ({ promptBundle }) => {
+    prompt = promptBundle.userPrompt;
+    return { angles };
+  } } });
+  assert.ok(Array.isArray(output));
+  assert.equal([...output[0]!.label].length, 16);
+  assert.match(prompt, /小红书/);
+  assert.match(prompt, /视频/);
+});

@@ -620,6 +620,17 @@ export default function Home() {
     [anonymousCreatorId, findHookContext, openFeedback, track, updateHook, history, currentBatchContext, adoptCreativeTask, hooks, topicQueue]
   );
 
+  const invalidateVariantPlan = (rootTaskId: string, selected?: HookResult) => {
+    progressionRequestIdRef.current += 1;
+    setProgressionLoading(false);
+    setProgressionPlan(null);
+    const owningTopic = topicQueue.items.find((item) => item.activeRootTaskId === rootTaskId);
+    if (owningTopic) topicQueue.patch(owningTopic.id, {
+      progressionPlan: undefined, status: selected ? "finalized" : "reviewing",
+      adoptedHookSnapshot: selected ? { id: selected.id, text: selected.text } : undefined,
+    });
+  };
+
   const handleVariants = (hookId: string, variants: HookResult[]) => {
     if (!currentBatchContext || activeCreativeTaskRef.current !== currentBatchContext.rootTaskId) return;
     setHooks((previous) => previous.map((hook) => hook.id === hookId ? { ...hook, variants } : hook));
@@ -631,7 +642,10 @@ export default function Home() {
     const restored = restoreReplacedHook(hook);
     setHooks((previous) => previous.map((item) => item.id === hook.id ? restored : item));
     updateHook(hook.id, () => restored);
-    if (hook.adopted) adoptCreativeTask(currentBatchContext.rootTaskId, restored);
+    if (hook.adopted) {
+      adoptCreativeTask(currentBatchContext.rootTaskId, restored);
+      invalidateVariantPlan(currentBatchContext.rootTaskId, restored);
+    }
   };
 
   const handleVariant = (originalId: string, candidate: HookResult, action: "replace" | "adopt" | "favorite") => {
@@ -646,10 +660,14 @@ export default function Home() {
       const replacement = replaceWithVariant(original, candidate);
       setHooks((previous) => previous.map((hook) => hook.id === originalId ? replacement : hook));
       updateHook(originalId, () => replacement);
-      if (original.adopted) adoptCreativeTask(rootTaskId, replacement);
+      if (original.adopted) {
+        adoptCreativeTask(rootTaskId, replacement);
+        invalidateVariantPlan(rootTaskId, replacement);
+      }
       return;
     }
     adoptCreativeTask(rootTaskId, candidate);
+    invalidateVariantPlan(rootTaskId, candidate);
     const updated = [...hooks, candidate].map((hook) => ({ ...hook, adopted: hook.id === candidate.id }));
     setHooks(updated);
     addToHistory(withTaskSnapshot({ taskId: createTaskId(), hooks: updated,

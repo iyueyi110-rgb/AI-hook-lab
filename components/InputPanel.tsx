@@ -153,7 +153,7 @@ export function InputPanel({
         <div>
           <button className="button-secondary" disabled={topic.trim().length < 2 || anglesLoading} onClick={onAngles} type="button">{anglesLoading ? "正在推进…" : "推进 3 个切口"}</button>
           {topic.trim().length > 0 && topic.trim().length < 10 && <p className="mt-1 text-xs text-[var(--color-muted)]">主题较宽，可先推进具体切口。</p>}
-          {angles.length > 0 && <TopicAnglePicker angles={angles} onSelect={onSelectAngle} onClose={onClearAngles} />}
+          {angles.length > 0 && <TopicAnglePicker key={angles.map((angle) => angle.framedTopic).join("|")} angles={angles} onSelect={onSelectAngle} onClose={onClearAngles} />}
         </div>
 
         <fieldset aria-labelledby={platformLabelId}>

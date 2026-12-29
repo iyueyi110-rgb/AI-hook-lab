@@ -104,3 +104,11 @@ test("Agent candidates flow back to the shared result area and finalized history
   assert.match(page, /setHooks/);
   assert.match(page, /coachAssisted/);
 });
+
+test("failed regeneration keeps the old candidates while showing a dismissible error", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /setStatus\(hooks.length \? "done" : "error"\)/);
+  assert.match(page, /\(status === "error" \|\| status === "done"\) && error/);
+  assert.match(page, /role="alert"/);
+  assert.match(page, /关闭提示/);
+});
