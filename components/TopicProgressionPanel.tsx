@@ -22,7 +22,7 @@ export function TopicProgressionPanel({ plan, facts, onFactChange, onAdd, onSwit
     <div className="flex flex-wrap justify-between gap-2"><div><h2 className="text-sm font-black">承接与正文提纲</h2><p className="mt-2 text-sm">开头：{plan.basedOnHookText}</p><p className="mt-2 border-l-2 border-[var(--color-accent)] pl-3 text-sm">承接句：{plan.bridgeSentence}</p></div><button className="button-secondary" onClick={() => setCollapsed(true)} type="button">收起面板</button></div>
     {plan.beats.map((beat) => <div className="border-t border-[var(--color-line)] pt-3" key={beat.step}>
       <p className="text-sm font-bold tabular-nums">{String(beat.step).padStart(2, "0")} · {beat.goal}</p><p className="mt-1 text-sm">{beat.outline}</p>
-      <input className="control-base mt-2 w-full p-2 text-sm" aria-label={`第 ${beat.step} 步真实素材`} placeholder={beat.factPlaceholder ?? "填入你的真实细节"} value={facts[beat.step] ?? ""} onChange={(event) => onFactChange(beat.step, event.target.value)} />
+      <input className="control-base mt-2 w-full p-2 text-sm" aria-label={`第 ${beat.step} 步真实素材`} maxLength={120} placeholder={beat.factPlaceholder ?? "填入你的真实细节"} value={facts[beat.step] ?? ""} onChange={(event) => onFactChange(beat.step, event.target.value)} />
     </div>)}
     <p className="text-sm">互动提问：{plan.engagementCue}</p>
     <div className="flex flex-wrap gap-2">

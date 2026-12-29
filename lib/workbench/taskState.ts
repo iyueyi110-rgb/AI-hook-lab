@@ -11,7 +11,7 @@ export interface CreativeTask {
 }
 
 export function freezeBrief(brief: FrozenBrief): FrozenBrief {
-  const factConstraints = brief.factConstraints?.map((fact) => fact.trim()).filter(Boolean).slice(0, 5);
+  const factConstraints = brief.factConstraints?.map((fact) => fact.trim().slice(0, 120)).filter(Boolean).slice(0, 5);
   return {
     topic: brief.topic.trim(), platform: brief.platform, contentType: brief.contentType,
     targetAudience: brief.targetAudience?.trim() || undefined,

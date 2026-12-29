@@ -42,3 +42,9 @@ test("adopting an already replaced rewrite does not duplicate its card", () => {
   assert.equal(adopted[0]?.originalHook?.text, hook.text);
   assert.equal(adopted[0]?.adopted, true);
 });
+
+
+test("long saved outline notes are safely bounded for future generation briefs", () => {
+  const frozen = freezeBrief({ ...brief, factConstraints: ["已确认事实".repeat(26)] });
+  assert.equal(frozen.factConstraints?.[0]?.length, 120);
+});

@@ -185,8 +185,8 @@ export default function Home() {
           platform: mode === "angles" ? platform : brief?.platform ?? platform,
           contentType: mode === "angles" ? contentType : brief?.contentType ?? contentType,
           adoptedHookId: candidate?.id, adoptedHookText: activeTask?.editedFinalText ?? candidate?.text,
-          factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints.filter(Boolean)
-            ?? [0, 1, 2, 3].map((index) => factEntries[index]).filter(Boolean) }),
+          factConstraints: (topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints
+            ?? [0, 1, 2, 3].map((index) => factEntries[index])).filter(Boolean).map((fact) => fact.slice(0, 120)) }),
       });
       const result = await response.json();
       if (requestId !== progressionRequestIdRef.current) return;
