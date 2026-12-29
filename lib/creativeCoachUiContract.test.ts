@@ -112,3 +112,11 @@ test("failed regeneration keeps the old candidates while showing a dismissible e
   assert.match(page, /role="alert"/);
   assert.match(page, /关闭提示/);
 });
+
+
+test("angle facts survive backfill and outline edits in both queued and draft topics", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /setFactEntries\(\(previous\) => \(\{ \.\.\.previous, 0: fact\.trim\(\) \}\)\)/);
+  assert.match(page, /\[0, 1, 2, 3\]\.map\(\(index\) => factEntries\[index\]\)/);
+  assert.match(page, /selectedAngle\s*\? \[0, 1, 2, 3\]\.map/);
+});

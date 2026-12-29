@@ -148,7 +148,8 @@ export default function Home() {
     setProgressionPlan(item.progressionPlan ?? null);
     setProgressionLoading(false);
     setProgressionError("");
-    setFactEntries(Object.fromEntries(item.factConstraints.map((fact, index) => [index + 1, fact])));
+    setFactEntries(Object.fromEntries(item.factConstraints.map((fact, index) =>
+      [item.selectedAngleLabel ? index : index + 1, fact])));
     const latestBatch = history.find((entry) => entry.rootTaskId === item.activeRootTaskId);
     setHooks(latestBatch?.hooks ?? []);
     setAnalysis(latestBatch?.analysis ?? null);
@@ -184,7 +185,8 @@ export default function Home() {
           platform: mode === "angles" ? platform : brief?.platform ?? platform,
           contentType: mode === "angles" ? contentType : brief?.contentType ?? contentType,
           adoptedHookId: candidate?.id, adoptedHookText: activeTask?.editedFinalText ?? candidate?.text,
-          factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints ?? [] }),
+          factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints.filter(Boolean)
+            ?? [0, 1, 2, 3].map((index) => factEntries[index]).filter(Boolean) }),
       });
       const result = await response.json();
       if (requestId !== progressionRequestIdRef.current) return;
@@ -443,7 +445,8 @@ export default function Home() {
     if ((!topic.trim() && !override?.topic && !regenerate) || isAnalyzing || (regenerate && generationPendingRef.current)) return;
     const draft = freezeBrief({ topic, platform, contentType, targetAudience, emotionTone, wordLimit,
       imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription,
-      factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints,
+      factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints
+        ?? [0, 1, 2, 3].map((index) => factEntries[index]).filter(Boolean),
       ...override });
     const task = regenerate && currentBatchContext
       ? creativeTasks.find((item) => item.rootTaskId === currentBatchContext.rootTaskId) ?? startCreativeTask(currentBatchContext.frozenBrief)
@@ -502,7 +505,7 @@ export default function Home() {
       if (requestId === generationRequestIdRef.current) generationPendingRef.current = false;
     }
   }, [topic, platform, contentType, targetAudience, emotionTone, wordLimit, imageAnalysis,
-    isAnalyzing, imageDescriptionDisabled, addToHistory, anonymousCreatorId, track, creativeTasks, activeCreativeTaskRef, generationPendingRef, startCreativeTask, currentBatchContext, hooks.length, activeTopicId, topicQueue]);
+    isAnalyzing, imageDescriptionDisabled, addToHistory, anonymousCreatorId, track, creativeTasks, activeCreativeTaskRef, generationPendingRef, startCreativeTask, currentBatchContext, hooks.length, activeTopicId, topicQueue, factEntries]);
 
   const handleGenerate = React.useCallback(() => {
     if (!topic.trim() || status === "loading" || isAnalyzing) return;
@@ -795,8 +798,9 @@ export default function Home() {
     currentBatchContext?.taskId === taskId &&
     !isBriefDirty({ topic, platform, contentType, targetAudience, emotionTone, wordLimit,
       imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription,
-      factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints }, currentBatchContext.frozenBrief), [currentBatchContext, topic, platform, contentType, targetAudience, emotionTone, wordLimit,
-      imageDescriptionDisabled, imageAnalysis?.imageDescription, activeTopicId, topicQueue.items]);
+      factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints
+        ?? [0, 1, 2, 3].map((index) => factEntries[index]).filter(Boolean) }, currentBatchContext.frozenBrief), [currentBatchContext, topic, platform, contentType, targetAudience, emotionTone, wordLimit,
+      imageDescriptionDisabled, imageAnalysis?.imageDescription, activeTopicId, topicQueue.items, factEntries]);
 
   const handleFeedbackSkip = React.useCallback(() => {
     const request = feedbackRequest;
@@ -830,7 +834,8 @@ export default function Home() {
 
   const draftDirty = currentBatchContext ? isBriefDirty({ topic, platform, contentType, targetAudience, emotionTone, wordLimit,
     imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription,
-    factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints }, currentBatchContext.frozenBrief) : false;
+    factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints
+        ?? [0, 1, 2, 3].map((index) => factEntries[index]).filter(Boolean) }, currentBatchContext.frozenBrief) : false;
 
   if (!hydrated) return <div className="min-h-screen" aria-label="正在加载创作工作台" />;
 
@@ -871,7 +876,8 @@ export default function Home() {
           angles={angles}
           anglesLoading={progressionLoading}
           onSelectAngle={(angle, fact, generate) => {
-            const factConstraints = fact.trim() ? [fact.trim()] : [];
+            const factConstraints = [fact.trim(), ...[1, 2, 3].map((index) => factEntries[index] ?? "")];
+            setFactEntries((previous) => ({ ...previous, 0: fact.trim() }));
             setTopic(angle.framedTopic); setTargetAudience(angle.suggestedAudience);
             if (activeTopicId) topicQueue.patch(activeTopicId, { framedTopic: angle.framedTopic,
               selectedAngleLabel: angle.label, factConstraints, status: "framed" });
@@ -914,7 +920,12 @@ export default function Home() {
           {progressionPlan && <TopicProgressionPanel plan={progressionPlan} facts={factEntries}
             onRegenerate={() => { const candidate = hooks.find((hook) => hook.id === activeTask?.adoptedHookId); if (candidate) void fetchProgression("plan", candidate); }}
             onCopy={(kind) => track("hook_copied", { anonymousCreatorId, taskId: currentTaskId, platform, kind })} onFactChange={(step, value) => { const next = { ...factEntries, [step]: value }; setFactEntries(next);
-            if (activeTopicId) topicQueue.patch(activeTopicId, { factConstraints: [1, 2, 3].map((index) => next[index] ?? "") }); }}
+            if (activeTopicId) {
+              const selectedAngle = topicQueue.items.find((item) => item.id === activeTopicId)?.selectedAngleLabel;
+              topicQueue.patch(activeTopicId, { factConstraints: selectedAngle
+                ? [0, 1, 2, 3].map((index) => next[index] ?? "")
+                : [1, 2, 3].map((index) => next[index] ?? "") });
+            } }}
             onAdd={(title) => { if (addTopic(title, activeTopicId ?? undefined)) track("topic_spinoff_created", { platform }); }} onSwitch={(title) => { const item = addTopic(title, activeTopicId ?? undefined); if (item) { track("topic_spinoff_created", { platform }); switchTopic(item); } }} />}
 
           {status === "idle" && (
