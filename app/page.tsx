@@ -222,7 +222,7 @@ export default function Home() {
       frozenBrief, platform: batch.platform, contentType: batch.contentType,
       templateVersion: batch.templateVersion, promptVariant: batch.promptVariant });
   }, [addToHistory, startCreativeTask, adoptCreativeTask, activeTopicId, topicQueue, history, targetAudience, emotionTone,
-    wordLimit, imageDescriptionDisabled, imageAnalysis?.imageDescription, currentBatchContext]);
+    wordLimit, currentBatchContext]);
 
   const workbenchBrief = React.useMemo(() => buildWorkbenchBrief({
     topic,
