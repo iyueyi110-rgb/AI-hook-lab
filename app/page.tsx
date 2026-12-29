@@ -443,7 +443,10 @@ export default function Home() {
       if (requestId !== generationRequestIdRef.current || activeCreativeTaskRef.current !== task.rootTaskId) return;
       addToHistory(batch);
       setCurrentTaskId(taskId);
-      if (activeTopicId) topicQueue.patch(activeTopicId, { activeRootTaskId: task.rootTaskId, status: "reviewing" });
+      const newRoot = task.rootTaskId !== currentBatchContext?.rootTaskId;
+      if (newRoot) setProgressionPlan(null);
+      if (activeTopicId) topicQueue.patch(activeTopicId, { activeRootTaskId: task.rootTaskId, status: "reviewing",
+        ...(newRoot ? { progressionPlan: undefined, adoptedHookSnapshot: undefined } : {}) });
       setHooks(batch.hooks);
       setAnalysis(batch.analysis ?? null);
       setCurrentBatchContext({ taskId, rootTaskId: task.rootTaskId, frozenBrief: brief,
