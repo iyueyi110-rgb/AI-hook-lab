@@ -10,7 +10,7 @@ export function TopicQueueBar({ items, activeId, onAdd, onSelect, onRemove, warn
 }) {
   const [draft, setDraft] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const submit = () => { if (!draft.trim()) return; onAdd(draft); setDraft(""); setExpanded(false); };
+  const submit = () => { if (!draft.trim() || full) return; onAdd(draft); setDraft(""); setExpanded(false); };
   return <nav aria-label="话题推进池" className="mx-auto max-w-7xl px-4 pt-3 md:px-6">
     <div className="editorial-panel flex min-w-0 flex-wrap items-center gap-2 p-2.5">
       <button className="button-secondary md:hidden" onClick={() => setExpanded(!expanded)} type="button" aria-expanded={expanded}>
