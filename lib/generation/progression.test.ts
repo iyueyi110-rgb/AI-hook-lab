@@ -82,3 +82,16 @@ test("accepts short labels and truncates long labels without losing platform con
   assert.match(prompt, /小红书/);
   assert.match(prompt, /视频/);
 });
+
+test("does not ground a smaller amount from the suffix of a larger confirmed amount", async () => {
+  const response = { plans: [{ bridgeSentence: "两百元可以完成，1200元才是实际预算",
+    beats: [{ goal: "素材", outline: "先说实际预算" }, { goal: "做法", outline: "再讲办法" }], engagementCue: "你怎么想？",
+    followUpTopics: [{ type: "pitfall", title: "避坑", relation: "前置" },
+      { type: "deep_dive", title: "深挖", relation: "后续" }, { type: "variant", title: "变体", relation: "不同人群" }] }] };
+  const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan",
+    factConstraints: ["确认花费 1200元"], adoptedHookId: "h4", adoptedHookText: "收纳成本" }), {
+    provider: { generate: async () => response },
+  });
+  assert.ok(!Array.isArray(output));
+  assert.match(output.bridgeSentence, /^\[填入真实数据\]可以完成，1200元才是实际预算$/);
+});
