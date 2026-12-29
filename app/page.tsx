@@ -444,7 +444,7 @@ export default function Home() {
       addToHistory(batch);
       setCurrentTaskId(taskId);
       const newRoot = task.rootTaskId !== currentBatchContext?.rootTaskId;
-      if (newRoot) setProgressionPlan(null);
+      if (newRoot) { progressionRequestIdRef.current += 1; setProgressionLoading(false); setProgressionPlan(null); }
       if (activeTopicId) topicQueue.patch(activeTopicId, { activeRootTaskId: task.rootTaskId, status: "reviewing",
         ...(newRoot ? { progressionPlan: undefined, adoptedHookSnapshot: undefined } : {}) });
       setHooks(batch.hooks);
@@ -555,6 +555,8 @@ export default function Home() {
         progressionPlan: undefined,
       });
       if (sameBatch) {
+        progressionRequestIdRef.current += 1;
+        setProgressionLoading(false);
         setProgressionPlan(null);
         setHooks((prev) => prev.map((hook) => ({ ...hook, adopted: adopted && hook.id === id })));
       }
@@ -816,9 +818,11 @@ export default function Home() {
           </div>}
           {progressionError && <p role="alert" className="text-sm text-[var(--color-danger)]">{progressionError}</p>}
           {activeTask?.adoptedHookId && <AdoptionBanner text={activeTask.editedFinalText ?? activeTask.originalText ?? ""} original={activeTask.originalText ?? ""} wordLimit={activeTask.frozenBrief.wordLimit ?? 80}
-            onEdit={(value) => { editCreativeFinal(activeTask.rootTaskId, value); setProgressionPlan(null);
+            onEdit={(value) => { editCreativeFinal(activeTask.rootTaskId, value);
+              progressionRequestIdRef.current += 1; setProgressionLoading(false); setProgressionPlan(null);
               if (activeTopicId) topicQueue.patch(activeTopicId, { progressionPlan: undefined }); }}
-            onRestore={() => { editCreativeFinal(activeTask.rootTaskId, undefined); setProgressionPlan(null);
+            onRestore={() => { editCreativeFinal(activeTask.rootTaskId, undefined);
+              progressionRequestIdRef.current += 1; setProgressionLoading(false); setProgressionPlan(null);
               if (activeTopicId) topicQueue.patch(activeTopicId, { progressionPlan: undefined }); }}
             onCancel={() => handleToggleAdopted(activeTask.adoptedHookId!)} onAdvance={() => { const candidate = history.flatMap((item) => item.hooks).find((hook) => hook.id === activeTask.adoptedHookId) ?? hooks.find((hook) => hook.id === activeTask.adoptedHookId); if (candidate) void fetchProgression("plan", candidate); }} />}
           {progressionLoading && <p role="status" className="editorial-panel p-3 text-sm">正在推进话题…</p>}
