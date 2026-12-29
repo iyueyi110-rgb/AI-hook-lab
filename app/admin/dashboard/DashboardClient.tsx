@@ -294,6 +294,15 @@ export function DashboardClient({
   const metricGroups = useMemo(
     () => [
       {
+        title: "话题推进转化概览",
+        description: "本机操作事件计数，不代表发布或传播效果。",
+        metrics: [
+          { label: "新话题入池", value: String(summary.topicFunnel?.queued ?? 0), hint: "已存入的话题", icon: <ChartLineUp size={17} /> },
+          { label: "切口推进", value: String(summary.topicFunnel?.angles ?? 0), hint: `${summary.topicFunnel?.adopted ?? 0} 次切口选定`, icon: <CursorClick size={17} /> },
+          { label: "承接方案", value: String(summary.topicFunnel?.plans ?? 0), hint: `${summary.topicFunnel?.spinoffs ?? 0} 次下一期入池`, icon: <CheckCircle size={17} /> },
+        ],
+      },
+      {
         title: "生成健康度",
         description: "判断服务是否稳定完成创作请求。",
         metrics: [

@@ -2,12 +2,15 @@
 
 import { ChatCircleDots, Check, Copy, Lightbulb, WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import type { FrozenBrief } from "@/lib/workbench/taskState";
 import type { GenerateResponse, HookResult, PlatformSatisfaction } from "@/lib/types";
 import { RESULT_COPY } from "@/content/copy";
 import { HookCard } from "./HookCard";
 
 interface HookGridProps {
   hooks: HookResult[];
+  frozenBrief?: FrozenBrief;
+  onVariant?: (originalId: string, candidate: HookResult, action: "replace" | "adopt" | "favorite") => void;
   favoritedIds: string[];
   onToggleFavorite: (id: string) => void;
   onToggleAdopted: (id: string) => void;
@@ -32,7 +35,7 @@ interface HookGridProps {
 }
 
 export function HookGrid({
-  hooks,
+  hooks, frozenBrief, onVariant,
   favoritedIds,
   onToggleFavorite,
   onToggleAdopted,
@@ -133,6 +136,8 @@ export function HookGrid({
       <HookCard
         featured
         hook={bestHook}
+        frozenBrief={frozenBrief}
+        onVariant={onVariant}
         isFavorited={favoritedIds.includes(bestHook.id)}
         onCopy={onCopyHook}
         onSetSatisfaction={onSetSatisfaction}
@@ -152,6 +157,8 @@ export function HookGrid({
       {remainingHooks.map((hook) => (
         <HookCard
           hook={hook}
+          frozenBrief={frozenBrief}
+          onVariant={onVariant}
           isFavorited={favoritedIds.includes(hook.id)}
           key={hook.id}
           onCopy={onCopyHook}

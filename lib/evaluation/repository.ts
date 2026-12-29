@@ -1,5 +1,7 @@
+import { getSharedPostgresPool } from "../persistence/postgresPool.ts";
+import { writeJsonAtomically } from "../persistence/jsonFileStore.ts";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool, type PoolClient } from "pg";
 
@@ -7,9 +9,8 @@ import {
   DatabaseNotConfiguredError,
   getConfiguredDatabaseUrl,
   getPersistenceMode,
-} from "../persistence";
+} from "../persistence.ts";
 import { EVALUATION_CASES } from "./seeds";
-import { EVALUATION_SCHEMA_SQL } from "./schema";
 import type { EvaluationState, PromptVersion } from "./types";
 
 export interface EvaluationRepository {
@@ -101,9 +102,7 @@ export class JsonEvaluationRepository implements EvaluationRepository {
   }
 
   private async write(state: EvaluationState): Promise<void> {
-    const temporary = `${this.filePath}.${process.pid}.tmp`;
-    await writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
-    await rename(temporary, this.filePath);
+    await writeJsonAtomically(this.filePath, state);
   }
 }
 
@@ -112,11 +111,10 @@ export class PostgresEvaluationRepository implements EvaluationRepository {
   private readonly pool: Pool;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString, max: 5 });
+    this.pool = getSharedPostgresPool(connectionString);
   }
 
   async initialize(): Promise<void> {
-    await this.pool.query(EVALUATION_SCHEMA_SQL);
     const state = createInitialEvaluationState();
     await this.pool.query(
       `INSERT INTO evaluation_state (id, schema_version, payload) VALUES ('default', $1, $2::jsonb)
@@ -156,6 +154,7 @@ export class PostgresEvaluationRepository implements EvaluationRepository {
 export class MemoryEvaluationRepository implements EvaluationRepository {
   readonly mode = "json" as const;
   private state = createInitialEvaluationState();
+  private queue: Promise<unknown> = Promise.resolve();
 
   async initialize(): Promise<void> {}
 
@@ -164,10 +163,14 @@ export class MemoryEvaluationRepository implements EvaluationRepository {
   }
 
   async transaction<T>(mutator: (state: EvaluationState) => T | Promise<T>): Promise<T> {
-    const draft = structuredClone(this.state);
-    const result = await mutator(draft);
-    this.state = draft;
-    return result;
+    const run = this.queue.then(async () => {
+      const draft = structuredClone(this.state);
+      const result = await mutator(draft);
+      this.state = draft;
+      return result;
+    });
+    this.queue = run.then(() => undefined, () => undefined);
+    return run;
   }
 }
 

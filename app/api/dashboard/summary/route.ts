@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { classifyAdminAccess, isPublicDashboardEnabled } from "@/lib/adminAccess";
-import { getDashboardSummary } from "@/lib/dashboardStore";
+import { getDashboardSummary, publicDashboardSummary } from "@/lib/dashboardStore";
 import { isCanonicalDataOrigin } from "@/lib/evaluation/origins";
 import { getCurrentEvaluationUser } from "@/lib/evaluation/server";
 import { isDatabaseNotConfiguredError } from "@/lib/persistence";
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unsupported feedback trigger" }, { status: 400 });
     }
     const summary = await getDashboardSummary(requested, { platform, promptVersion, trigger, from, to });
-    return NextResponse.json(summary);
+    return NextResponse.json(publicDashboard ? publicDashboardSummary(summary) : summary);
   } catch (error) {
     if (isDatabaseNotConfiguredError(error)) {
       return NextResponse.json(

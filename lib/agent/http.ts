@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { DatabaseNotConfiguredError } from "../persistence.ts";
 import { generateCoachHooks } from "../generation/coach.ts";
+import { generateTopicProgression } from "../generation/progression.ts";
 import { decideBriefPatch } from "../generation/decision.ts";
 import { GenerationError } from "../generation/service.ts";
 import { analyzeImageFile, ImageAnalysisError, MAX_IMAGE_BYTES } from "../imageAnalysis.ts";
@@ -219,6 +220,7 @@ export function createAgentHttpHandlers(options: HandlerOptions = {}) {
       ready = repository.initialize();
       service = createCreativeCoachService({
         repository,
+        progress: (input) => generateTopicProgression(input, { apiKey: env.DEEPSEEK_API_KEY }),
         generate: (request, execution) => generateCoachHooks(request, {
           apiKey: env.DEEPSEEK_API_KEY,
           timeoutMs: execution.timeoutMs,

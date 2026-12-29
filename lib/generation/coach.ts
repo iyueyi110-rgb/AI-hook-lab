@@ -1,6 +1,7 @@
 import type { CoachGenerationRequest } from "../agent/service.ts";
-import { buildPromptBundle, calculateClickScore, detectBadcases } from "../promptTemplates.ts";
+import { buildPromptBundle } from "../promptTemplates.ts";
 import type { GenerateResponse, HookResult, HookScores } from "../types.ts";
+import { normalizeAndRankHooks } from "./pipeline.ts";
 import { generateCandidates, type GenerationProvider } from "./service.ts";
 
 export interface GenerateCoachHooksOptions {
@@ -14,41 +15,17 @@ export interface GenerateCoachHooksOptions {
   onAttempt?: (attempt: number) => void;
 }
 
-function clamp(value: unknown, fallback = 7): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.max(1, Math.min(10, Math.round(parsed))) : fallback;
-}
-
-function scores(value: unknown, fallback: number): HookScores {
-  const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  return {
-    impact: clamp(record.impact, fallback),
-    platformFit: clamp(record.platformFit, fallback),
-    actionability: clamp(record.actionability, fallback),
-    shareability: clamp(record.shareability, fallback),
-  };
-}
-
 function toHook(value: unknown, index: number, request: CoachGenerationRequest): HookResult {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  const text = String(raw.text ?? "").trim();
-  const overallScore = clamp(raw.overallScore ?? raw.score);
-  const normalizedScores = scores(raw.scores, overallScore);
-  const reasoning = String(raw.reasoning ?? `Candidate ${index + 1}`).trim();
   return {
     id: crypto.randomUUID(),
-    text,
-    style: String(raw.style ?? request.brief.preferredStyle ?? "creative variation").trim(),
-    reasoning,
-    scores: normalizedScores,
-    overallScore,
-    clickScore: calculateClickScore(overallScore),
-    badcaseTags: detectBadcases({
-      text,
-      reasoning,
-      scores: normalizedScores,
-      wordLimit: Number(request.brief.wordLimitBand.split("-")[1]) || 80,
-    }),
+    text: String(raw.text ?? "").trim(),
+    style: String(raw.style ?? request.brief.preferredStyle ?? "表达方案").trim(),
+    reasoning: String(raw.reasoning ?? "").trim(),
+    overallScore: typeof (raw.overallScore ?? raw.score) === "number" ? (raw.overallScore ?? raw.score) as number : undefined,
+    scores: raw.scores && typeof raw.scores === "object" ? raw.scores as HookScores : undefined,
+    generatedPosition: index + 1,
+    parentCandidateId: request.sourceCandidate?.id,
   };
 }
 
@@ -89,7 +66,7 @@ export async function generateCoachHooks(
   request: CoachGenerationRequest,
   options: GenerateCoachHooksOptions = {}
 ): Promise<GenerateResponse> {
-  const wordLimit = Number(request.brief.wordLimitBand.split("-")[1]) || 80;
+  const wordLimit = request.brief.wordLimit ?? (Number(request.brief.wordLimitBand.split("-")[1]) || 80);
   const base = buildPromptBundle({
     topic: request.brief.topic,
     platform: request.brief.platform,
@@ -97,6 +74,7 @@ export async function generateCoachHooks(
     targetAudience: request.brief.targetAudience,
     emotionTone: request.brief.emotionTone,
     wordLimit,
+    count: request.count,
     promptVariant: "candidate",
     imageDescription: request.brief.imageDescription,
   });
@@ -116,7 +94,7 @@ export async function generateCoachHooks(
     onAttempt: options.onAttempt,
   });
   return {
-    hooks: result.candidates.map((candidate, index) => toHook(candidate, index, request)),
+    hooks: normalizeAndRankHooks(result.candidates.map((candidate, index) => toHook(candidate, index, request)), wordLimit),
     generatedAt: new Date().toISOString(),
     topic: request.brief.topic,
     platform: request.brief.platform,

@@ -6,6 +6,8 @@ import test from "node:test";
 
 import { GenerationError } from "../generation/service.ts";
 import { generateCoachHooks } from "../generation/coach.ts";
+import type { ProgressionInput } from "../generation/progression.ts";
+import type { TopicAngleOption, TopicProgressionPlan } from "../progression/types.ts";
 import { collectCoachToolEvents } from "../creativeCoachClient.ts";
 import type { GenerateResponse, HookResult, ImageAnalysisResult } from "../types.ts";
 import { JsonAgentRepository, MemoryAgentRepository, type AgentRepository } from "./repository.ts";
@@ -66,11 +68,13 @@ function service(overrides: {
   operationLeaseMs?: number;
   turnTimeoutMs?: number;
   authorizeTool?: (status: AgentRunStatus, tool: ToolName) => void;
+  progress?: (input: ProgressionInput) => Promise<TopicAngleOption[] | TopicProgressionPlan>;
 } = {}) {
   let sequence = 0;
   return createCreativeCoachService({
     repository: overrides.repository ?? new MemoryAgentRepository(),
     generate: overrides.generate ?? (async (request) => generated(request)),
+    progress: overrides.progress,
     analyzeImage: overrides.analyzeImage ?? (async () => ({
       topic: "图片主题",
       imageDescription: "一张没有个人信息的内容截图",
@@ -331,7 +335,7 @@ test("recovers an expired decision without persisting the abandoned user message
   assert.equal(recovered.run.revision, 2);
   assert.equal(recovered.run.activeOperation, undefined);
   assert.equal(recovered.run.messages.some((message) => message.content === "post it there"), false);
-  assert.deepEqual(recovered.allowedCommands, ["message"]);
+  assert.deepEqual(recovered.allowedCommands, ["message", "frame_topic"]);
 
   release();
   assert.equal((await original).ok, false);
@@ -428,7 +432,7 @@ test("a complete brief reaches confirmation without an unnecessary clarification
   assert.equal(created.response.run.status, "awaiting_brief_confirmation");
   assert.equal(created.response.run.clarificationAttempts, 0);
   assert.equal(created.response.needsInput, true);
-  assert.deepEqual(created.response.allowedCommands, ["message", "confirm_brief"]);
+  assert.deepEqual(created.response.allowedCommands, ["message", "confirm_brief", "frame_topic"]);
   assert.doesNotMatch(created.response.messages.map((message) => message.content).join(" "), /missing|缺少/i);
 });
 
@@ -1020,4 +1024,30 @@ test("explicit empty avoid tags override remembered tags and summaries stay curr
   assert.equal(second.response.run.appliedMemoryKeys?.includes("avoid_badcase_tag"), false);
   assert.equal(second.response.run.summary.status, second.response.run.status);
   assert.equal(second.response.run.summary.candidateCount, second.response.run.candidates.length);
+});
+
+test("topic progression checks revisions and binds the plan to the finalized candidate", async () => {
+  const angles: TopicAngleOption[] = ["conflict_scene", "counter_intuitive", "concrete_constraint"].map((angleType) => ({
+    angleType: angleType as TopicAngleOption["angleType"], label: "具体切口", framedTopic: "做周报的真实场景",
+    suggestedAudience: "产品经理", rationale: "更具体", factSlotPrompt: "实际遇到什么？",
+  }));
+  const coach = service({ progress: async (input) => input.mode === "angles" ? angles : {
+    basedOnHookId: input.adoptedHookId!, basedOnHookText: input.adoptedHookText!, bridgeSentence: "接下来先说场景。",
+    beats: [{ step: 1, goal: "展开", outline: "留真实素材", factPlaceholder: "[填入真实细节]" }, { step: 2, goal: "收束", outline: "再给方法" }],
+    engagementCue: "你会怎么做？", followUpTopics: [
+      { type: "pitfall", title: "避坑", relation: "前置" }, { type: "deep_dive", title: "深挖", relation: "细节" },
+      { type: "variant", title: "变体", relation: "不同人群" },
+    ],
+  } });
+  const created = await coach.createRun(undefined, { brief: completeBrief });
+  const { sessionToken, response } = created;
+  const framed = await coach.submitTurn(sessionToken, response.run.id, response.run.revision, { type: "frame_topic" });
+  assert.deepEqual(framed.run.topicAngles, angles);
+  await assert.rejects(() => coach.submitTurn(sessionToken, response.run.id, response.run.revision, { type: "frame_topic" }), /Expected revision/);
+  const reviewed = await coach.submitTurn(sessionToken, response.run.id, framed.run.revision, { type: "confirm_brief" });
+  const selected = await coach.submitTurn(sessionToken, response.run.id, reviewed.run.revision, { type: "select_candidate", candidateId: reviewed.candidates[0]!.id });
+  const finalized = await coach.submitTurn(sessionToken, response.run.id, selected.run.revision, { type: "confirm_final" });
+  const advanced = await coach.submitTurn(sessionToken, response.run.id, finalized.run.revision, { type: "advance_topic" });
+  assert.equal(advanced.run.progressionPlan?.basedOnHookId, reviewed.candidates[0]!.id);
+  assert.equal(advanced.run.status, "completed");
 });

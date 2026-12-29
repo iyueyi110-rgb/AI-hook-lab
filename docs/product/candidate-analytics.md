@@ -76,7 +76,7 @@ WHERE task_status = 'completed' AND data_origin = 'real_user';
 
 ## 运行与回滚
 
-生产部署先执行 `db/migrations/002_candidate_analytics.sql`。应用也会在第一次候选写入前幂等创建同名对象，避免多实例冷启动时缺表。
+生产部署先执行 `db/migrations/002_candidate_analytics.sql`。部署前必须先执行 `npm run db:migrate`；业务请求不执行建表。
 
 如需回滚，先停止候选写入，再执行 `db/migrations/002_candidate_analytics.down.sql`。回滚只删除候选表和视图，不删除既有 `dashboard_event`，因此原有看板仍可恢复使用。
 

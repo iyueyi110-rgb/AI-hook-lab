@@ -474,13 +474,26 @@ export class EvaluationService {
   }
 
   async generateNext(actorId: string, runId: string): Promise<EvaluationRunRecord> {
-    const state = await this.getState();
-    requireRole(state, actorId, "admin");
-    const run = findRun(state, runId);
-    const nextCase = run.cases.find((item) => run.generationTasks.some((task) => task.caseId === item.caseId && task.terminalStatus === "pending"));
+    const claimId = randomUUID();
+    const claimed = await this.repository.transaction((state) => {
+      requireRole(state, actorId, "admin");
+      const run = findRun(state, runId);
+      const now = Date.now();
+      const nextCase = run.cases.find((item) => run.generationTasks.some((task) =>
+        task.caseId === item.caseId && task.terminalStatus === "pending" &&
+        (!task.leaseExpiresAt || Date.parse(task.leaseExpiresAt) <= now)));
+      if (!nextCase) return { run: structuredClone(run), nextCase: undefined, pendingRoles: [] as PromptRole[] };
+      const tasks = run.generationTasks.filter((task) => task.caseId === nextCase.caseId &&
+        task.terminalStatus === "pending" && (!task.leaseExpiresAt || Date.parse(task.leaseExpiresAt) <= now));
+      for (const task of tasks) {
+        task.claimId = claimId;
+        task.leaseExpiresAt = new Date(now + 5 * 60_000).toISOString();
+      }
+      return { run: structuredClone(run), nextCase, pendingRoles: tasks.map((task) => task.promptRole) };
+    });
+    const { run, nextCase, pendingRoles } = claimed;
     if (!nextCase) return run;
     const generated: Array<{ taskId: string; promptRole: PromptRole; hooks?: GeneratedEvaluationHook[]; rawResponse?: unknown; error?: Error; firstFormatError: boolean; attempts: number }> = [];
-    const pendingRoles = run.generationTasks.filter((item) => item.caseId === nextCase.caseId && item.terminalStatus === "pending").map((item) => item.promptRole);
     for (const promptRole of pendingRoles) {
       const task = run.generationTasks.find((item) => item.caseId === nextCase.caseId && item.promptRole === promptRole)!;
       let firstFormatError = false;
@@ -511,6 +524,9 @@ export class EvaluationService {
       const current = findRun(draft, runId);
       for (const result of generated) {
         const task = current.generationTasks.find((item) => item.id === result.taskId)!;
+        if (task.claimId !== claimId || task.terminalStatus !== "pending") continue;
+        task.claimId = undefined;
+        task.leaseExpiresAt = undefined;
         task.attemptCount = result.attempts;
         task.firstAttemptFormatError = result.firstFormatError;
         task.rawResponses = result.rawResponse === undefined ? [] : [result.rawResponse];
@@ -542,6 +558,8 @@ export class EvaluationService {
       const task = run.generationTasks.find((item) => item.id === taskId);
       if (!task || (task.terminalStatus !== "format_error" && task.terminalStatus !== "generation_error")) throw new Error("Only terminal failed tasks can be retried");
       task.terminalStatus = "pending";
+      task.claimId = undefined;
+      task.leaseExpiresAt = undefined;
       task.lastError = undefined;
       task.attemptCount = 0;
       run.status = "generating";

@@ -24,6 +24,8 @@ export interface HookScores {
 export interface HookResult {
   id: string;
   text: string;
+  generatedPosition?: number;
+  parentCandidateId?: string;
   style: string;
   reasoning: string;
   clickScore?: number;
@@ -39,6 +41,8 @@ export interface HookResult {
 
 export interface GenerateResponse {
   taskId?: string;
+  rootTaskId?: string;
+  frozenBrief?: GenerateRequest;
   hooks: HookResult[];
   generatedAt: string;
   topic: string;
@@ -73,6 +77,10 @@ export interface GenerateRequest {
   wordLimit?: number;
   promptVariant?: "baseline" | "candidate";
   imageDescription?: string;
+  rejectionReasons?: string[];
+  count?: 3 | 10;
+  rewriteSource?: string;
+  rewriteInstruction?: string;
 }
 
 export interface ImageAnalysisResult {

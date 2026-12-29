@@ -66,14 +66,14 @@ test("exposes the fixed per-turn budgets", () => {
 
 test("allows only the approved command transition matrix", () => {
   const matrix = {
-    understanding: ["message"],
+    understanding: ["message", "frame_topic"],
     analyzing_image: ["message"],
-    awaiting_brief_confirmation: ["message", "confirm_brief"],
+    awaiting_brief_confirmation: ["message", "confirm_brief", "frame_topic"],
     generating: [],
     reviewing: ["select_candidate", "rewrite_candidate", "reject_batch"],
     revising: ["select_candidate", "rewrite_candidate", "reject_batch"],
     awaiting_final_confirmation: ["message", "confirm_final"],
-    completed: [],
+    completed: ["advance_topic"],
     failed: [],
     cancelled: [],
   } as const;

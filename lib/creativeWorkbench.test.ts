@@ -35,6 +35,7 @@ test("converts the shared brief without blank optional fields", () => {
       platform: "douyin",
       contentType: "video",
       wordLimitBand: "60-80",
+      wordLimit: 80,
     },
   );
 });
@@ -57,6 +58,7 @@ test("includes meaningful optional brief values", () => {
       targetAudience: "新手产品经理",
       emotionTone: "curious",
       wordLimitBand: "30-50",
+      wordLimit: 30,
       imageDescription: "一张周报截图",
     },
   );

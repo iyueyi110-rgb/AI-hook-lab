@@ -8,11 +8,14 @@ import {
   Heart,
   Medal,
 } from "@phosphor-icons/react";
+import type { FrozenBrief } from "@/lib/workbench/taskState";
 import type { HookResult, PlatformSatisfaction } from "@/lib/types";
 import { RESULT_COPY } from "@/content/copy";
 
 interface HookCardProps {
   hook: HookResult;
+  frozenBrief?: FrozenBrief;
+  onVariant?: (originalId: string, candidate: HookResult, action: "replace" | "adopt" | "favorite") => void;
   styleIndex: number;
   isFavorited: boolean;
   featured?: boolean;
@@ -38,7 +41,7 @@ const scoreLabels: Array<{ key: keyof NonNullable<HookResult["scores"]>; label: 
 ];
 
 export function HookCard({
-  hook,
+  hook, frozenBrief, onVariant,
   styleIndex,
   isFavorited,
   featured = false,
@@ -56,8 +59,13 @@ export function HookCard({
   comparisonExplanation,
 }: HookCardProps) {
   const [copied, setCopied] = useState(false);
+  const [rewriteOpen, setRewriteOpen] = useState(false);
+  const [rewriteInstruction, setRewriteInstruction] = useState("");
+  const [variants, setVariants] = useState<HookResult[]>([]);
+  const [rewriteBusy, setRewriteBusy] = useState(false);
+  const [rewriteError, setRewriteError] = useState("");
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const overallScore = hook.overallScore ?? hook.score ?? 7;
+  const overallScore = hook.overallScore ?? hook.score;
 
   useEffect(
     () => () => {
@@ -128,9 +136,9 @@ export function HookCard({
         </div>
         <div className="shrink-0 text-right">
           <div className="text-2xl font-black leading-none tabular-nums tracking-[-0.04em]">
-            {overallScore}
+            {overallScore ?? "—"}
           </div>
-          <div className="mt-1 text-[10px] font-bold text-[var(--color-muted)]">参考分 / 10</div>
+          <div className="mt-1 text-[10px] font-bold text-[var(--color-muted)]">{overallScore == null ? "暂无参考分" : "参考分 / 10"}</div>
         </div>
       </div>
 
@@ -183,6 +191,35 @@ export function HookCard({
           </>
         )}
       </div>
+
+      {!coachActions && frozenBrief && <div className="mt-3">
+        <button className="button-secondary" type="button" aria-expanded={rewriteOpen} onClick={() => setRewriteOpen((open) => !open)}>改写这一条</button>
+        {rewriteOpen && <div className="mt-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-subtle)] p-3">
+          <label className="block text-xs font-bold">具体修改要求
+            <input className="control-base mt-2 w-full bg-white px-3 py-2 text-sm" maxLength={300} value={rewriteInstruction} onChange={(event) => setRewriteInstruction(event.target.value)} placeholder="比如：更贴近新手第一次上手的场景" />
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">{["精简到更短", "改成提问开场", "增加具体场景", "去掉夸张语气"].map((intention) => <button className="button-secondary" key={intention} onClick={() => setRewriteInstruction(intention)} type="button">{intention}</button>)}</div>
+          <button className="button-primary mt-3" disabled={rewriteBusy} onClick={async () => {
+            setRewriteBusy(true); setRewriteError("");
+            try {
+              const response = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...frozenBrief, count: 3, rewriteSource: hook.text, rewriteInstruction }) });
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.message ?? "改写未完成");
+              setVariants((result.hooks as HookResult[]).map((variant) => ({ ...variant, parentCandidateId: hook.id })));
+            } catch (error) { setRewriteError(error instanceof Error ? error.message : "改写未完成"); }
+            finally { setRewriteBusy(false); }
+          }} type="button">{rewriteBusy ? "改写中…" : "生成 3 个方向"}</button>
+          {rewriteError && <p role="alert" className="mt-2 text-xs text-[var(--color-danger)]">{rewriteError}</p>}
+          {variants.map((variant, index) => <article className="mt-3 border-t border-[var(--color-line)] pt-3" key={variant.id}>
+            <p className="text-xs font-bold">{["A", "B", "C"][index]} · {variant.style}</p><p className="mt-1 text-sm">{variant.text}</p>
+            <div className="mt-2 flex flex-wrap gap-2"><button className="button-secondary" onClick={() => void navigator.clipboard.writeText(variant.text)} type="button">复制</button>
+              <button className="button-secondary" onClick={() => onVariant?.(hook.id, variant, "favorite")} type="button">收藏</button>
+              <button className="button-secondary" onClick={() => onVariant?.(hook.id, variant, "adopt")} type="button">设为定稿</button>
+              <button className="button-secondary" onClick={() => onVariant?.(hook.id, variant, "replace")} type="button">替换原卡片</button>
+            </div>
+          </article>)}
+        </div>}
+      </div>}
 
       {coachActions && comparisonExplanation && (
         <p className="mt-3 border-l-2 border-[var(--color-accent)] pl-3 text-xs leading-5 text-[var(--color-graphite)]">

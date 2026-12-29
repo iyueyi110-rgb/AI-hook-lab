@@ -64,6 +64,8 @@ function sampleReport(): EvaluationReport {
       xiaohongshu: { baseline: version, candidate: version, candidateWinRate: null, ties: 0 },
       douyin: { baseline: version, candidate: version, candidateWinRate: null, ties: 0 },
       bilibili: { baseline: version, candidate: version, candidateWinRate: null, ties: 0 },
+      youtube: { baseline: version, candidate: version, candidateWinRate: null, ties: 0 },
+      x: { baseline: version, candidate: version, candidateWinRate: null, ties: 0 },
     },
     badCaseComparison: [],
     gates: {

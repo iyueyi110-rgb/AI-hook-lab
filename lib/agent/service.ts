@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
+import { generateTopicProgression, validateProgressionInput, type ProgressionInput } from "../generation/progression.ts";
+import type { TopicAngleOption, TopicProgressionPlan } from "../progression/types.ts";
 
 import { GenerationError } from "../generation/service.ts";
 import { PLATFORM_STYLES } from "../constants.ts";
@@ -121,6 +123,7 @@ export class AgentProviderError extends Error {
 
 export interface CreativeCoachDependencies {
   repository: AgentRepository;
+  progress?: typeof generateTopicProgression;
   generate: (request: CoachGenerationRequest, execution: AgentExecutionOptions) => Promise<GenerateResponse>;
   analyzeImage: (file: File) => Promise<ImageAnalysisResult>;
   decideBriefPatch?: (request: {
@@ -227,7 +230,7 @@ function finalizedResponseForRun(run: StoredAgentRun): GenerateResponse | undefi
     contentType: run.brief.contentType,
     targetAudience: run.brief.targetAudience,
     emotionTone: run.brief.emotionTone,
-    wordLimit: wordLimitFor(run.brief.wordLimitBand),
+    wordLimit: run.brief.wordLimit ?? wordLimitFor(run.brief.wordLimitBand),
     model: "creative-agent",
   };
 }
@@ -368,7 +371,7 @@ function assertSafeText(value: unknown, field: string, maxLength: number): void 
 }
 
 function assertSafeBriefInput(input: Record<string, unknown>): void {
-  const allowed = new Set(["topic", "platform", "contentType", "targetAudience", "emotionTone", "wordLimitBand", "preferredStyle", "avoidBadcaseTags", "imageDescription"]);
+  const allowed = new Set(["topic", "platform", "contentType", "targetAudience", "emotionTone", "wordLimitBand", "wordLimit", "preferredStyle", "avoidBadcaseTags", "imageDescription"]);
   if (Object.keys(input).some((key) => !allowed.has(key))) throw new AgentInputError("Brief contains unknown fields");
   assertSafeText(input.topic, "topic", MAX_TOPIC_LENGTH);
   assertSafeText(input.targetAudience, "targetAudience", MAX_TARGET_AUDIENCE_LENGTH);
@@ -866,6 +869,7 @@ export function createCreativeCoachService(dependencies: CreativeCoachDependenci
       if (command.type === "message") assertSafeText(command.text, "message", MAX_AGENT_MESSAGE_LENGTH);
       if (command.type === "rewrite_candidate") assertSafeText(command.instruction, "instruction", 1_000);
       if (command.type === "reject_batch") assertSafeText(command.reason, "reason", 1_000);
+      if (command.type === "frame_topic") assertSafeText(command.factHint, "fact hint", 120);
       if (command.type === "confirm_brief") {
         assertSafeBriefInput(command.briefPatch ?? {});
         normalizeStrategyRef(command.strategyRef);
@@ -880,6 +884,30 @@ export function createCreativeCoachService(dependencies: CreativeCoachDependenci
         const timestamp = now().toISOString();
         const addedMessages: Message[] = [];
         if (run.activeOperation) throw new AgentConflictError("An agent operation is already in flight");
+
+        if (command.type === "frame_topic" || command.type === "advance_topic") {
+          const tool: ToolName = command.type === "frame_topic" ? "propose_topic_angles" : "advance_topic_plan";
+          authorizeTool(run.status, tool);
+          const brief = run.brief ?? run.briefDraft;
+          if (!brief?.topic || !brief.platform || !brief.contentType) throw new AgentInputError("Complete the topic, platform and format first");
+          const selected = command.type === "advance_topic"
+            ? run.candidates.find((candidate) => candidate.id === run.selectedCandidateId) : undefined;
+          if (command.type === "advance_topic" && !selected) throw new AgentConflictError("A final choice is required");
+          const input = validateProgressionInput({
+            mode: command.type === "frame_topic" ? "angles" : "plan",
+            topic: brief.topic, platform: brief.platform, contentType: brief.contentType,
+            factConstraints: command.type === "frame_topic" && command.factHint ? [command.factHint] : [],
+            adoptedHookId: selected?.id, adoptedHookText: selected?.text,
+          });
+          reserveModelQuota(state, owner.session, requestContext(context));
+          const operation = activeOperation("progression", timestamp, decisionTurnBudget());
+          run.activeOperation = operation;
+          run.revision += 1;
+          run.updatedAt = timestamp;
+          const callId = id("tool");
+          run.toolCalls.push({ id: callId, tool, input: { mode: input.mode }, status: "requested", createdAt: timestamp });
+          return { kind: "progression" as const, input, operationId: operation.id, callId, revision: run.revision, tool };
+        }
 
         if (run.status === "understanding" && command.type === "message") {
           if (run.requiresFormCompletion) {
@@ -1072,6 +1100,38 @@ export function createCreativeCoachService(dependencies: CreativeCoachDependenci
         throw new AgentConflictError(`Command is not allowed while ${run.status}`);
       }, repositoryScope(owner.session, requestContext(context)));
       if (prepared.kind === "response") return prepared.response;
+      if (prepared.kind === "progression") {
+        let outcome: TopicAngleOption[] | TopicProgressionPlan;
+        try {
+          outcome = await withinTurnDeadline(deadlineAt, () => (dependencies.progress ?? generateTopicProgression)(prepared.input as ProgressionInput));
+        } catch (error) {
+          await repository.transaction((state) => {
+            const run = findOwnedRun(state, runId, owner.session.id);
+            assertExpectedRevision(run, prepared.revision);
+            assertActiveOperation(run, prepared.operationId, "progression");
+            run.activeOperation = undefined;
+            run.revision += 1;
+            const call = run.toolCalls.find((item) => item.id === prepared.callId)!;
+            call.status = "completed";
+            run.toolResults.push({ callId: call.id, tool: prepared.tool, status: "error", error: { code: "provider_error", message: "Topic progression failed" } });
+          }, repositoryScope(owner.session));
+          throw error;
+        }
+        return repository.transaction((state) => {
+          const run = findOwnedRun(state, runId, owner.session.id);
+          assertExpectedRevision(run, prepared.revision);
+          assertActiveOperation(run, prepared.operationId, "progression");
+          if (prepared.input.mode === "angles") run.topicAngles = outcome as TopicAngleOption[];
+          else run.progressionPlan = outcome as TopicProgressionPlan;
+          run.activeOperation = undefined;
+          run.updatedAt = now().toISOString();
+          run.revision += 1;
+          const call = run.toolCalls.find((item) => item.id === prepared.callId)!;
+          call.status = "completed";
+          run.toolResults.push({ callId: call.id, tool: prepared.tool, status: "success", output: { mode: prepared.input.mode } });
+          return asResponse(run);
+        }, repositoryScope(owner.session));
+      }
       if (prepared.kind === "decision") {
         let patch: Record<string, unknown> = prepared.directPatch;
         try {

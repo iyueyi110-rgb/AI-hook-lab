@@ -1,3 +1,4 @@
+import type { TopicAngleOption, TopicProgressionPlan } from "../progression/types.ts";
 import type { ContentType, EmotionTone, HookScores, Platform } from "../types.ts";
 import type { AppliedStrategyRef, StrategyCardRef } from "../strategy/types.ts";
 
@@ -20,6 +21,8 @@ export type AgentCommand =
   | { type: "rewrite_candidate"; candidateId: string; instruction?: string }
   | { type: "reject_batch"; reason?: string }
   | { type: "confirm_final" }
+  | { type: "frame_topic"; factHint?: string }
+  | { type: "advance_topic" }
   | { type: "retry" };
 
 export type WordLimitBand = "30-50" | "60-80" | "90-110" | "120-150";
@@ -31,6 +34,7 @@ export interface CreativeBrief {
   targetAudience: string;
   emotionTone: EmotionTone;
   wordLimitBand: WordLimitBand;
+  wordLimit?: number;
   preferredStyle?: string;
   avoidBadcaseTags: string[];
   imageDescription?: string;
@@ -59,7 +63,9 @@ export type ToolName =
   | "rewrite_hook"
   | "regenerate_batch"
   | "compare_candidates"
-  | "save_final_choice";
+  | "save_final_choice"
+  | "propose_topic_angles"
+  | "advance_topic_plan";
 
 export type ToolRisk = "low" | "medium" | "high";
 
@@ -134,9 +140,11 @@ export interface AgentRun {
     instruction?: string;
     reason?: string;
   };
+  topicAngles?: TopicAngleOption[];
+  progressionPlan?: TopicProgressionPlan;
   activeOperation?: {
     id: string;
-    kind: "decision" | "generation" | "image";
+    kind: "decision" | "generation" | "image" | "progression";
     startedAt: string;
     expiresAt?: string;
     authorizationTickets?: Array<{ status: AgentRunStatus; tool: ToolName }>;
