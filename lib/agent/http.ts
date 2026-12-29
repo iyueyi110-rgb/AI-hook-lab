@@ -166,6 +166,12 @@ function parseCommand(value: unknown): AgentCommand {
         ...(command.strategyRef === undefined ? {} : { strategyRef: command.strategyRef }),
       } as AgentCommand;
     }
+    case "frame_topic":
+      exactKeys(command, ["type", "factHint"], ["type"]);
+      return { type: "frame_topic", ...(command.factHint === undefined ? {} : { factHint: nonEmpty(command.factHint, "factHint", 120) }) };
+    case "advance_topic":
+      exactKeys(command, ["type"], ["type"]);
+      return { type: "advance_topic" };
     case "confirm_final": case "retry":
       exactKeys(command, ["type"], ["type"]);
       return { type: command.type };
