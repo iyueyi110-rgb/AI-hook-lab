@@ -540,11 +540,17 @@ export default function Home() {
       const context = findHookContext(id);
       const current = context?.hook;
       const adopted = !current?.adopted;
-      const rootTaskId = history.find((item) => item.taskId === context?.taskId)?.rootTaskId ?? currentBatchContext?.rootTaskId;
-      if (rootTaskId) adoptCreativeTask(rootTaskId, adopted ? current : undefined);
-      if (activeTopicId && adopted && current) topicQueue.patch(activeTopicId, { status: "finalized", adoptedHookSnapshot: { id, text: current.text } });
-      setProgressionPlan(null);
-      setHooks((prev) => prev.map((hook) => ({ ...hook, adopted: adopted && hook.id === id })));
+      const rootTaskId = history.find((item) => item.taskId === context?.taskId)?.rootTaskId
+        ?? (hooks.some((hook) => hook.id === id) ? currentBatchContext?.rootTaskId : undefined);
+      if (!rootTaskId) return;
+      adoptCreativeTask(rootTaskId, adopted ? current : undefined);
+      const sameBatch = rootTaskId === currentBatchContext?.rootTaskId;
+      const owningTopic = topicQueue.items.find((item) => item.activeRootTaskId === rootTaskId);
+      if (owningTopic && adopted && current) topicQueue.patch(owningTopic.id, { status: "finalized", adoptedHookSnapshot: { id, text: current.text } });
+      if (sameBatch) {
+        setProgressionPlan(null);
+        setHooks((prev) => prev.map((hook) => ({ ...hook, adopted: adopted && hook.id === id })));
+      }
       if (rootTaskId) history.filter((item) => item.rootTaskId === rootTaskId).forEach((item) => item.hooks.forEach((hook) => updateHook(hook.id, (entry) => ({ ...entry, adopted: adopted && hook.id === id }))));
       else updateHook(id, (hook) => ({ ...hook, adopted }));
       track(adopted ? "hook_adopted" : "hook_unadopted", {
@@ -572,7 +578,7 @@ export default function Home() {
         });
       }
     },
-    [anonymousCreatorId, findHookContext, openFeedback, track, updateHook, history, currentBatchContext, adoptCreativeTask, activeTopicId, topicQueue]
+    [anonymousCreatorId, findHookContext, openFeedback, track, updateHook, history, currentBatchContext, adoptCreativeTask, hooks, topicQueue]
   );
 
   const handleVariant = (originalId: string, candidate: HookResult, action: "replace" | "adopt" | "favorite") => {
