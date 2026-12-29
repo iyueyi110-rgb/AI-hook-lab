@@ -205,19 +205,23 @@ export default function Home() {
       wordLimit: response.wordLimit ?? sourceBrief?.wordLimit ?? wordLimit,
       imageDescription: sourceBrief?.imageDescription ?? (imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription) });
     const task = startCreativeTask(frozenBrief, true);
-    const batch = withTaskSnapshot(response, task);
+    const selected = response.hooks.length === 1 ? response.hooks[0] : undefined;
+    const batch = withTaskSnapshot({ ...response,
+      hooks: response.hooks.map((hook) => ({ ...hook, adopted: hook.id === selected?.id })) }, task);
+    if (selected) adoptCreativeTask(task.rootTaskId, selected);
     setCoachAssisted(true);
     setStatus("done");
     setHooks(batch.hooks);
     addToHistory(batch);
     if (activeTopicId) topicQueue.patch(activeTopicId, { activeRootTaskId: task.rootTaskId,
-      status: "reviewing", progressionPlan: undefined, adoptedHookSnapshot: undefined });
+      status: selected ? "finalized" : "reviewing", progressionPlan: undefined,
+      adoptedHookSnapshot: selected ? { id: selected.id, text: selected.text } : undefined });
     setProgressionPlan(null);
     setCurrentTaskId(batch.taskId ?? null);
     setCurrentBatchContext({ taskId: batch.taskId ?? task.rootTaskId, rootTaskId: task.rootTaskId,
       frozenBrief, platform: batch.platform, contentType: batch.contentType,
       templateVersion: batch.templateVersion, promptVariant: batch.promptVariant });
-  }, [addToHistory, startCreativeTask, activeTopicId, topicQueue, history, targetAudience, emotionTone,
+  }, [addToHistory, startCreativeTask, adoptCreativeTask, activeTopicId, topicQueue, history, targetAudience, emotionTone,
     wordLimit, imageDescriptionDisabled, imageAnalysis?.imageDescription, currentBatchContext]);
 
   const workbenchBrief = React.useMemo(() => buildWorkbenchBrief({
