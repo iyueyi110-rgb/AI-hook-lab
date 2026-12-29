@@ -45,7 +45,7 @@ export function DrawerShell({
       if (event.key === "Escape") onCloseRef.current();
       if (event.key !== "Tab") return;
       const controls = [...(dialogRef.current?.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'a[href], summary, button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
       ) ?? [])].filter((element) => element.getClientRects().length > 0);
       if (!controls.length) { event.preventDefault(); dialogRef.current?.focus(); return; }
       if (event.shiftKey && document.activeElement === controls[0]) {
