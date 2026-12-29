@@ -59,7 +59,12 @@ function lastSavedBatch(): GenerateResponse | null {
   } catch { return null; }
 }
 
+const subscribeHydration = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export default function Home() {
+  const hydrated = React.useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
   const coachEnabled = isCreativeCoachEnabled(process.env.NEXT_PUBLIC_AGENT_COACH_ENABLED);
   const [topic, setTopic] = React.useState(() => lastSavedBatch()?.topic ?? "");
   const [angles, setAngles] = React.useState<TopicAngleOption[]>([]);
@@ -772,6 +777,8 @@ export default function Home() {
     },
     [feedbackRequest, performGenerate, track, regenerateForFeedback],
   );
+
+  if (!hydrated) return <div className="min-h-screen" aria-label="正在加载创作工作台" />;
 
   return (
     <div className="min-h-screen">
