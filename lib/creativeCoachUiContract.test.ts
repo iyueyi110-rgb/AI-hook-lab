@@ -120,3 +120,9 @@ test("angle facts survive backfill and outline edits in both queued and draft to
   assert.match(page, /\[0, 1, 2, 3\]\.map\(\(index\) => factEntries\[index\]\)/);
   assert.match(page, /selectedAngle\s*\? \[0, 1, 2, 3\]\.map/);
 });
+
+
+test("changing an unqueued topic clears its old angle fact", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /if \(!activeTopicId && value !== topic\) setFactEntries\(\{\}\)/);
+});

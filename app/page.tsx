@@ -284,8 +284,9 @@ export default function Home() {
 
   const handleTopicChange = React.useCallback((value: string) => {
     if (imagePreviewRef.current) touchedSinceUploadRef.current.topic = true;
+    if (!activeTopicId && value !== topic) setFactEntries({});
     setTopic(value);
-  }, []);
+  }, [activeTopicId, topic]);
 
   const handlePlatformChange = React.useCallback((value: Platform) => {
     if (imagePreviewRef.current) touchedSinceUploadRef.current.platform = true;
