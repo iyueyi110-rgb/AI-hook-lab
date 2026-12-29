@@ -150,3 +150,31 @@ test("checks shorthand amounts as whole claims rather than partial prefixes", as
   assert.ok(!Array.isArray(unsupported));
   assert.match(unsupported.bridgeSentence, /填入真实数据/);
 });
+
+test("does not let prices validate multipliers or partial decimal totals", async () => {
+  const payload = (bridgeSentence: string) => ({ plans: [{ bridgeSentence,
+    beats: [{ goal: "铺垫", outline: "先讲成本" }, { goal: "总结", outline: "再讲做法" }], engagementCue: "你怎么做？",
+    followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+      { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] });
+  for (const [fact, bridgeSentence, expected] of [
+    ["花费2万5000元", "改善2万5000倍", "改善[填入真实数据]"],
+    ["花费2万5000.50元", "花费2万5000", "花费[填入真实数据]"],
+  ]) {
+    const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan", factConstraints: [fact],
+      adoptedHookId: "cost", adoptedHookText: "实际成本" }), { provider: { generate: async () => payload(bridgeSentence) } });
+    assert.ok(!Array.isArray(output));
+    assert.equal(output.bridgeSentence, expected);
+  }
+});
+
+test("separates per-unit prices and flags unsupported full-width spaced percentages", async () => {
+  const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan", factConstraints: ["设备单价2万元"],
+    adoptedHookId: "device", adoptedHookText: "设备价格" }), {
+    provider: { generate: async () => ({ plans: [{ bridgeSentence: "设备2万一台，但提升30　%",
+      beats: [{ goal: "铺垫", outline: "先讲设备" }, { goal: "总结", outline: "再讲依据" }], engagementCue: "你怎么想？",
+      followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+        { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] }) },
+  });
+  assert.ok(!Array.isArray(output));
+  assert.equal(output.bridgeSentence, "设备2万一台，但提升[填入真实数据]");
+});
