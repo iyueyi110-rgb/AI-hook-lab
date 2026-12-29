@@ -121,3 +121,32 @@ test("does not mistake a partial ten-thousand amount for the confirmed total", a
   assert.ok(!Array.isArray(output));
   assert.match(output.bridgeSentence, /^花了\[填入真实数据\]，账单是2万5000元$/);
 });
+
+test("does not combine amounts across a line break", async () => {
+  const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan",
+    factConstraints: ["花费2万", "用了3年"], adoptedHookId: "lines", adoptedHookText: "真实数字" }), {
+    provider: { generate: async () => ({ plans: [{ bridgeSentence: "2万\n3年",
+      beats: [{ goal: "铺垫", outline: "先讲投入" }, { goal: "总结", outline: "再讲变化" }], engagementCue: "你会怎么做？",
+      followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+        { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] }) },
+  });
+  assert.ok(!Array.isArray(output));
+  assert.equal(output.bridgeSentence, "2万\n3年");
+});
+
+test("checks shorthand amounts as whole claims rather than partial prefixes", async () => {
+  const payload = (bridgeSentence: string) => ({ plans: [{ bridgeSentence,
+    beats: [{ goal: "铺垫", outline: "先讲投入" }, { goal: "总结", outline: "再讲变化" }], engagementCue: "你会怎么做？",
+    followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+      { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] });
+  const inputWithFact = validateProgressionInput({ ...input, mode: "plan", factConstraints: ["实际花费2万5"],
+    adoptedHookId: "short", adoptedHookText: "真实数字" });
+  const grounded = await generateTopicProgression(inputWithFact, { provider: { generate: async () => payload("实际花费2万5") } });
+  assert.ok(!Array.isArray(grounded));
+  assert.equal(grounded.bridgeSentence, "实际花费2万5");
+  const unsupported = await generateTopicProgression(validateProgressionInput({ ...inputWithFact, factConstraints: ["花费2万7000元"] }), {
+    provider: { generate: async () => payload("仅花费2万5") },
+  });
+  assert.ok(!Array.isArray(unsupported));
+  assert.match(unsupported.bridgeSentence, /填入真实数据/);
+});
