@@ -109,3 +109,15 @@ test("keeps a confirmed year when a month follows it", async () => {
   assert.equal(output.bridgeSentence, "2024年3月开始");
   assert.equal(output.beats[0]!.outline, "2024年3月回顾");
 });
+
+test("does not mistake a partial ten-thousand amount for the confirmed total", async () => {
+  const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan",
+    factConstraints: ["实际花费2万5000元"], adoptedHookId: "amount", adoptedHookText: "实际支出" }), {
+    provider: { generate: async () => ({ plans: [{ bridgeSentence: "花了2万，账单是2万5000元",
+      beats: [{ goal: "铺垫", outline: "先讲实际数字" }, { goal: "总结", outline: "再聊做法" }], engagementCue: "你会怎么记？",
+      followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+        { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] }) },
+  });
+  assert.ok(!Array.isArray(output));
+  assert.match(output.bridgeSentence, /^花了\[填入真实数据\]，账单是2万5000元$/);
+});
