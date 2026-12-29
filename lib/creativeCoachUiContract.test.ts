@@ -100,7 +100,7 @@ test("Agent candidates flow back to the shared result area and finalized history
   const page = await source("app/page.tsx");
   assert.match(workspace, /onCandidatesChange/);
   assert.match(workspace, /candidatesToHooks/);
-  assert.match(page, /addToHistory\(response\)/);
+  assert.match(page, /addToHistory\(batch\)/);
   assert.match(page, /setHooks/);
   assert.match(page, /coachAssisted/);
 });
