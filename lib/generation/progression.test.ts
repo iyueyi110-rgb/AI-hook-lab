@@ -191,3 +191,22 @@ test("a shorthand amount before prose is not downgraded to a smaller confirmed p
     assert.equal(output.bridgeSentence, expected);
   }
 });
+
+test("distinguishes headcount, per-unit wording and confirmed shorthand followed by 次", async () => {
+  const payload = (bridgeSentence: string) => ({ plans: [{ bridgeSentence,
+    beats: [{ goal: "铺垫", outline: "先讲数量" }, { goal: "总结", outline: "再讲过程" }], engagementCue: "你怎么想？",
+    followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+      { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] });
+  for (const [fact, phrase, expected] of [
+    ["确认2万五", "共有2万五百人", "共有[填入真实数据]"],
+    ["单价2万元", "设备2万一次", "设备2万一次"],
+    ["单价2万五一次", "设备2万五一次", "设备2万五一次"],
+  ]) {
+    const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan",
+      factConstraints: [fact], adoptedHookId: "measure", adoptedHookText: "设备数量" }), {
+      provider: { generate: async () => payload(phrase) },
+    });
+    assert.ok(!Array.isArray(output));
+    assert.equal(output.bridgeSentence, expected);
+  }
+});
