@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { HookResult } from "../types.ts";
-import { freezeBrief, isBriefDirty, replaceWithVariant, restoreReplacedHook, setFinalChoice, withTaskSnapshot } from "./taskState.ts";
+import { adoptVariantInBatch, freezeBrief, isBriefDirty, replaceWithVariant, restoreReplacedHook, setFinalChoice, withTaskSnapshot } from "./taskState.ts";
 
 const brief = freezeBrief({ topic: "  给新手讲周报  ", platform: "xiaohongshu", contentType: "tutorial",
   targetAudience: "  职场新人 ", wordLimit: 80, imageDescription: "  一张文字截图  ", factConstraints: [" 已确认的真实例子 "] });
@@ -31,4 +31,14 @@ test("variant replacement retains the original, three directions and final choic
   assert.equal(task.adoptedHookId, hook.id);
   assert.equal(withTaskSnapshot({ hooks: [stored], topic: brief.topic, platform: brief.platform,
     contentType: brief.contentType, generatedAt: "2026-01-01" }, task).rootTaskId, "root");
+});
+
+
+test("adopting an already replaced rewrite does not duplicate its card", () => {
+  const replacement = replaceWithVariant({ ...hook, variants: [variant] }, variant);
+  const adopted = adoptVariantInBatch([replacement], variant);
+  assert.equal(adopted.length, 1);
+  assert.equal(adopted[0]?.id, variant.id);
+  assert.equal(adopted[0]?.originalHook?.text, hook.text);
+  assert.equal(adopted[0]?.adopted, true);
 });

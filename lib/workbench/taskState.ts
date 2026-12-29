@@ -48,3 +48,8 @@ export function restoreReplacedHook(hook: HookResult): HookResult {
   if (!hook.originalHook) return hook;
   return { ...hook.originalHook, adopted: hook.adopted, variants: hook.variants, originalHook: undefined };
 }
+
+export function adoptVariantInBatch(hooks: HookResult[], variant: HookResult): HookResult[] {
+  const withVariant = hooks.some((hook) => hook.id === variant.id) ? hooks : [...hooks, variant];
+  return withVariant.map((hook) => ({ ...hook, adopted: hook.id === variant.id }));
+}

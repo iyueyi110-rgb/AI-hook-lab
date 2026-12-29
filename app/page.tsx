@@ -19,7 +19,7 @@ import { TopicQueueBar } from "@/components/TopicQueueBar";
 import { AdoptionBanner } from "@/components/AdoptionBanner";
 import { TopicProgressionPanel } from "@/components/TopicProgressionPanel";
 import type { TopicAngleOption, TopicQueueItem, TopicProgressionPlan } from "@/lib/progression/types";
-import { freezeBrief, isBriefDirty, replaceWithVariant, restoreReplacedHook, withTaskSnapshot, type FrozenBrief } from "@/lib/workbench/taskState";
+import { adoptVariantInBatch, freezeBrief, isBriefDirty, replaceWithVariant, restoreReplacedHook, withTaskSnapshot, type FrozenBrief } from "@/lib/workbench/taskState";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import {
   createTaskId,
@@ -671,7 +671,7 @@ export default function Home() {
     }
     adoptCreativeTask(rootTaskId, candidate);
     invalidateVariantPlan(rootTaskId, candidate);
-    const updated = [...hooks, candidate].map((hook) => ({ ...hook, adopted: hook.id === candidate.id }));
+    const updated = adoptVariantInBatch(hooks, candidate);
     setHooks(updated);
     addToHistory(withTaskSnapshot({ taskId: createTaskId(), hooks: updated,
       generatedAt: new Date().toISOString(), topic: context.topic, platform: context.platform, contentType: context.contentType },
