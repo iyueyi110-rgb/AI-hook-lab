@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GenerationError, type GenerationProvider } from "./service.ts";
-import { generateClassicHooks } from "./hooks.ts";
+import { generateClassicHooks, normalizeClassicRequest } from "./hooks.ts";
 
 const request = {
   topic: "如何写好周报",
@@ -56,4 +56,9 @@ test("requires exactly ten classic hooks instead of truncating an oversized resu
     (error: unknown) => error instanceof GenerationError && error.code === "invalid_count"
   );
   assert.equal(calls, 3);
+});
+
+test("rejects personal details in rewrite source and instruction", () => {
+  assert.throws(() => normalizeClassicRequest({ ...request, rewriteSource: "联系 13812345678" }), /输入包含疑似个人信息/);
+  assert.throws(() => normalizeClassicRequest({ ...request, rewriteInstruction: "联系 test@example.com" }), /输入包含疑似个人信息/);
 });

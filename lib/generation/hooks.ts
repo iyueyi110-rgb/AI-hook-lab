@@ -78,7 +78,9 @@ export function normalizeClassicRequest(input: GenerateRequest): GenerateRequest
     );
   }
 
-  const sensitiveHints = findSensitiveInputHints(`${topic}\n${targetAudience}\n${imageDescription}`);
+  const rewriteSource = typeof input.rewriteSource === "string" ? input.rewriteSource.slice(0, 300) : undefined;
+  const rewriteInstruction = typeof input.rewriteInstruction === "string" ? input.rewriteInstruction.slice(0, 300) : undefined;
+  const sensitiveHints = findSensitiveInputHints(`${topic}\n${targetAudience}\n${imageDescription}\n${rewriteSource ?? ""}\n${rewriteInstruction ?? ""}`);
   if (sensitiveHints.length > 0) {
     throw new ClassicRequestError(
       "输入包含疑似个人信息",
@@ -99,8 +101,8 @@ export function normalizeClassicRequest(input: GenerateRequest): GenerateRequest
     promptVariant: input.promptVariant === "baseline" ? "baseline" : "candidate",
     imageDescription: imageDescription || undefined,
     count: input.count === 3 ? 3 : 10,
-    rewriteSource: typeof input.rewriteSource === "string" ? input.rewriteSource.slice(0, 300) : undefined,
-    rewriteInstruction: typeof input.rewriteInstruction === "string" ? input.rewriteInstruction.slice(0, 300) : undefined,
+    rewriteSource,
+    rewriteInstruction,
     rejectionReasons: input.rejectionReasons?.filter((reason) => ["too_generic", "repetitive", "platform_mismatch", "tone_mismatch", "length_mismatch", "weak_reasoning"].includes(reason)).slice(0, 3),
   };
 }
