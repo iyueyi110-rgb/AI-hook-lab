@@ -47,7 +47,7 @@ type CoachEventType =
   | "agent_strategy_event";
 
 interface UseCreativeCoachOptions {
-  onFinalized?: (response: GenerateResponse) => void;
+  onFinalized?: (response: GenerateResponse, imageDescription?: string) => void;
   track?: (type: CoachEventType, payload: Record<string, unknown>) => void;
 }
 
@@ -98,6 +98,8 @@ function clarificationField(response: CoachClientResponse): "topic" | "platform"
 
 export function useCreativeCoach(options: UseCreativeCoachOptions = {}) {
   const { onFinalized, track } = options;
+  const onFinalizedRef = React.useRef(onFinalized);
+  React.useEffect(() => { onFinalizedRef.current = onFinalized; }, [onFinalized]);
   const [response, setResponse] = React.useState<CoachClientResponse | null>(null);
   const [memory, setMemory] = React.useState<CoachMemoryEntry[]>([]);
   const [loadingAction, setLoadingAction] = React.useState<string | null>(null);
@@ -130,9 +132,9 @@ export function useCreativeCoach(options: UseCreativeCoachOptions = {}) {
     saveCoachRunId(window.localStorage, next.run.id);
     recordToolEvents(next);
     if (next.finalizedResponse) {
-      onFinalized?.(next.finalizedResponse);
+      onFinalizedRef.current?.(next.finalizedResponse, next.run.brief?.imageDescription);
     }
-  }, [onFinalized, recordToolEvents]);
+  }, [recordToolEvents]);
 
   const fetchRun = React.useCallback(async (runId: string, signal: AbortSignal) => {
     const response = await withCoachRequestTimeout(
@@ -164,7 +166,7 @@ export function useCreativeCoach(options: UseCreativeCoachOptions = {}) {
         saveCoachRunId(window.localStorage, next.run.id);
         rememberToolCalls(next);
         if (next.finalizedResponse) {
-          onFinalized?.(next.finalizedResponse);
+          onFinalizedRef.current?.(next.finalizedResponse, next.run.brief?.imageDescription);
         }
       }
       return next;
@@ -181,7 +183,7 @@ export function useCreativeCoach(options: UseCreativeCoachOptions = {}) {
       if (readRequestRef.current === controller) readRequestRef.current = null;
       if (mountedRef.current) setRunRestoring(false);
     }
-  }, [fetchRun, onFinalized, rememberToolCalls]);
+  }, [fetchRun, rememberToolCalls]);
 
   const executeWrite = React.useCallback((
     action: string,

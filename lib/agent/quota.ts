@@ -1,7 +1,7 @@
 import type { AgentState, CreatorSession } from "./repository.ts";
 
 export type AgentQuotaKind = "run_create" | "model_call" | "image_call";
-export type QuotaKind = AgentQuotaKind | "classic_generation";
+export type QuotaKind = AgentQuotaKind | "classic_generation" | "image_analysis" | "topic_progression";
 export type AgentQuotaScopeType = "session" | "ip";
 
 export interface AgentQuotaUsage {

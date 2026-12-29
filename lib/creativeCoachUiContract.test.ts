@@ -100,7 +100,36 @@ test("Agent candidates flow back to the shared result area and finalized history
   const page = await source("app/page.tsx");
   assert.match(workspace, /onCandidatesChange/);
   assert.match(workspace, /candidatesToHooks/);
-  assert.match(page, /addToHistory\(response\)/);
+  assert.match(page, /addToHistory\(batch\)/);
   assert.match(page, /setHooks/);
   assert.match(page, /coachAssisted/);
+});
+
+test("failed regeneration keeps the old candidates while showing a dismissible error", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /setStatus\(hooks.length \? "done" : "error"\)/);
+  assert.match(page, /\(status === "error" \|\| status === "done"\) && error/);
+  assert.match(page, /role="alert"/);
+  assert.match(page, /关闭提示/);
+});
+
+
+test("angle facts survive backfill and outline edits in both queued and draft topics", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /setFactEntries\(\(previous\) => \(\{ \.\.\.previous, 0: fact\.trim\(\) \}\)\)/);
+  assert.match(page, /\[0, 1, 2, 3\]\.map\(\(index\) => factEntries\[index\]\)/);
+  assert.match(page, /selectedAngle\s*\? \[0, 1, 2, 3\]\.map/);
+});
+
+
+test("changing an unqueued topic clears its old angle fact", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /if \(!activeTopicId && value !== topic\) setFactEntries\(\{\}\)/);
+});
+
+
+test("collapsed history actions do not confuse the drawer focus loop", async () => {
+  const drawer = await source("components/DrawerShell.tsx");
+  assert.match(drawer, /summary, button:not/);
+  assert.match(drawer, /element\.matches\("summary"\) \|\| !element\.closest\("details:not\(\[open\]\)"\)/);
 });

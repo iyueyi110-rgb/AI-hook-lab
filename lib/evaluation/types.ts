@@ -83,6 +83,8 @@ export interface EvaluationGenerationTask {
   firstAttemptFormatError: boolean;
   terminalStatus: "pending" | "success" | "format_error" | "generation_error";
   attemptCount?: number;
+  claimId?: string;
+  leaseExpiresAt?: string;
   lastError?: string;
   rawResponses?: unknown[];
 }

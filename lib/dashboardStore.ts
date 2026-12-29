@@ -1,6 +1,7 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { getSharedPostgresPool } from "./persistence/postgresPool.ts";
+import { writeJsonAtomically } from "./persistence/jsonFileStore.ts";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { Pool } from "pg";
 import { CONTENT_TYPE_CONFIG, PLATFORM_CONFIG } from "./constants";
 import { normalizeDataOrigin } from "./evaluation/origins";
 import type { DataOrigin } from "./evaluation/types";
@@ -8,7 +9,7 @@ import { findSensitiveInputHints } from "./promptTemplates";
 import {
   assertProductionDatabaseConfigured,
   getConfiguredDatabaseUrl,
-} from "./persistence";
+} from "./persistence.ts";
 
 export type DashboardDataOrigin = DataOrigin;
 
@@ -43,7 +44,8 @@ export type DashboardEventType =
   | "agent_final_confirmed"
   | "agent_memory_applied"
   | "agent_memory_deleted"
-  | "agent_strategy_event";
+  | "agent_strategy_event"
+  | "topic_queued" | "topic_angle_generated" | "topic_angle_adopted" | "topic_plan_generated" | "topic_spinoff_created";
 
 export interface DashboardEvent {
   id: string;
@@ -131,6 +133,7 @@ export interface DashboardSummary {
     notApplicableReasonDistribution: Record<string, number>;
     observationalWarning: string;
   };
+  topicFunnel?: Record<"queued" | "angles" | "adopted" | "plans" | "spinoffs", number>;
   recentEvents: DashboardEvent[];
 }
 
@@ -138,7 +141,7 @@ const DATA_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "data");
 const EVENTS_FILE = path.join(DATA_DIR, "dashboard-events.json");
 const MAX_EVENTS = 5000;
 const databaseUrl = getConfiguredDatabaseUrl();
-const pool = databaseUrl ? new Pool({ connectionString: databaseUrl, max: 3 }) : null;
+const pool = databaseUrl ? getSharedPostgresPool(databaseUrl) : null;
 const EVENT_TYPES = new Set<DashboardEventType>([
   "generation_start",
   "generation_complete",
@@ -159,6 +162,7 @@ const EVENT_TYPES = new Set<DashboardEventType>([
   "agent_memory_applied",
   "agent_memory_deleted",
   "agent_strategy_event",
+  "topic_queued", "topic_angle_generated", "topic_angle_adopted", "topic_plan_generated", "topic_spinoff_created",
 ]);
 const PLATFORMS = new Set(Object.keys(PLATFORM_CONFIG));
 const CONTENT_TYPES = new Set(Object.keys(CONTENT_TYPE_CONFIG));
@@ -405,6 +409,11 @@ const compatibilityTopicIdRule: PayloadFieldRule = {
 };
 
 const EVENT_PAYLOAD_SCHEMAS: Record<DashboardEventType, EventPayloadSchema> = {
+  topic_queued: { fields: { taskId: browserContextRule, platform: platformRule }, required: [] },
+  topic_angle_generated: { fields: { taskId: browserContextRule, platform: platformRule }, required: [] },
+  topic_angle_adopted: { fields: { taskId: browserContextRule, platform: platformRule }, required: [] },
+  topic_plan_generated: { fields: { taskId: browserContextRule, platform: platformRule }, required: [] },
+  topic_spinoff_created: { fields: { taskId: browserContextRule, platform: platformRule }, required: [] },
   generation_start: {
     fields: {
       ...browserContextFields,
@@ -686,7 +695,6 @@ function parseEvent(raw: unknown): DashboardEvent | null {
 export async function readDashboardEvents(): Promise<DashboardEvent[]> {
   assertProductionDatabaseConfigured();
   if (pool) {
-    await ensurePostgresStore();
     const result = await pool.query<DashboardEvent>(
       `SELECT id, type, timestamp::text, data_origin AS "dataOrigin", payload
        FROM dashboard_event ORDER BY timestamp DESC LIMIT $1`,
@@ -733,7 +741,6 @@ export async function appendDashboardEvent(input: {
   };
 
   if (pool) {
-    await ensurePostgresStore();
     await pool.query(
       `INSERT INTO dashboard_event (id, type, timestamp, data_origin, payload)
        VALUES ($1, $2, $3, $4, $5::jsonb)`,
@@ -744,23 +751,8 @@ export async function appendDashboardEvent(input: {
 
   const events = await readDashboardEvents();
   const next = [...events, event].slice(-MAX_EVENTS);
-  await writeFile(EVENTS_FILE, JSON.stringify(next, null, 2), "utf8");
+  await writeJsonAtomically(EVENTS_FILE, next);
   return event;
-}
-
-async function ensurePostgresStore(): Promise<void> {
-  if (!pool) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS dashboard_event (
-      id TEXT PRIMARY KEY,
-      type TEXT NOT NULL,
-      timestamp TIMESTAMPTZ NOT NULL,
-      data_origin TEXT NOT NULL,
-      payload JSONB NOT NULL DEFAULT '{}'::jsonb
-    );
-    CREATE INDEX IF NOT EXISTS dashboard_event_timestamp_idx ON dashboard_event(timestamp);
-    CREATE INDEX IF NOT EXISTS dashboard_event_origin_idx ON dashboard_event(data_origin, timestamp);
-  `);
 }
 
 export function summarizeDashboardEvents(
@@ -1092,6 +1084,13 @@ export function summarizeDashboardEvents(
   });
 
   return {
+    topicFunnel: {
+      queued: events.filter((event) => event.type === "topic_queued").length,
+      angles: events.filter((event) => event.type === "topic_angle_generated").length,
+      adopted: events.filter((event) => event.type === "topic_angle_adopted").length,
+      plans: events.filter((event) => event.type === "topic_plan_generated").length,
+      spinoffs: events.filter((event) => event.type === "topic_spinoff_created").length,
+    },
     totals: {
       events: events.length,
       generationsStarted,
@@ -1127,11 +1126,11 @@ export function summarizeDashboardEvents(
         skipped: skippedPromptIds.size,
         linkedCompletedTasks: completedTaskIds.size,
         totalCompletedTasks: completed.length,
-        tasksWithConfirmedUsage: confirmedUsageTaskIds.size,
+        tasksWithConfirmedUsage: [...confirmedUsageTaskIds].filter((id) => completedTaskIds.has(id)).length,
       },
       responseRate: rate(linkedSubmittedPromptCount, shownPromptIds.size),
       taskCoverageRate: rate(completedTaskIds.size, completed.length),
-      taskAdoptionRate: rate(confirmedUsageTaskIds.size, completedTaskIds.size),
+      taskAdoptionRate: rate([...confirmedUsageTaskIds].filter((id) => completedTaskIds.has(id)).length, completedTaskIds.size),
       usageOutcomeDistribution,
       reasonDistribution,
       triggerDistribution: feedbackTriggerDistribution,
@@ -1182,4 +1181,22 @@ export async function getDashboardSummary(
 ): Promise<DashboardSummary> {
   const events = await readDashboardEvents();
   return summarizeDashboardEvents(events, origin, feedbackFilters);
+}
+
+/** Public summaries contain aggregate numbers only, never individual events or text. */
+export function publicDashboardSummary(summary: DashboardSummary): DashboardSummary {
+  return {
+    totals: summary.totals,
+    rates: summary.rates,
+    averages: summary.averages,
+    platformDistribution: summary.platformDistribution,
+    promptVersionDistribution: summary.promptVersionDistribution,
+    dataOriginDistribution: summary.dataOriginDistribution,
+    badcaseDistribution: summary.badcaseDistribution,
+    platformMetrics: summary.platformMetrics,
+    feedback: summary.feedback,
+    strategies: summary.strategies,
+    topicFunnel: summary.topicFunnel,
+    recentEvents: [],
+  };
 }

@@ -675,3 +675,15 @@ test("dashboard events API accepts bounded numeric eval topic IDs without persis
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("public summary strips individual records and task adoption excludes unfinished tasks", async () => {
+  const { publicDashboardSummary } = await import("./dashboardStore.ts");
+  const events: DashboardEvent[] = [
+    { id: "1", type: "generation_complete", timestamp: "2026-01-01T00:00:00Z", dataOrigin: "real_user", payload: { taskId: "done" } },
+    { id: "2", type: "creator_feedback", timestamp: "2026-01-01T00:00:01Z", dataOrigin: "real_user", payload: { trigger: "adoption", usageOutcome: "direct_use", taskId: "other", comment: "private" } },
+  ];
+  const summary = summarizeDashboardEvents(events);
+  assert.equal(summary.feedback.totals.tasksWithConfirmedUsage, 0);
+  assert.deepEqual(publicDashboardSummary(summary).recentEvents, []);
+  assert.doesNotMatch(JSON.stringify(publicDashboardSummary(summary)), /private|"done"|"other"/);
+});

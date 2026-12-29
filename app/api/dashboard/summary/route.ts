@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { classifyAdminAccess, isPublicDashboardEnabled } from "@/lib/adminAccess";
-import { getDashboardSummary } from "@/lib/dashboardStore";
+import { getDashboardSummary, publicDashboardSummary } from "@/lib/dashboardStore";
 import { isCanonicalDataOrigin } from "@/lib/evaluation/origins";
 import { getCurrentEvaluationUser } from "@/lib/evaluation/server";
-import { isDatabaseNotConfiguredError } from "@/lib/persistence";
+import { isDatabaseNotConfiguredError, isDatabaseMigrationMissingError } from "@/lib/persistence";
 import { PLATFORM_CONFIG } from "@/lib/constants";
 
 export const runtime = "nodejs";
@@ -65,11 +65,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unsupported feedback trigger" }, { status: 400 });
     }
     const summary = await getDashboardSummary(requested, { platform, promptVersion, trigger, from, to });
-    return NextResponse.json(summary);
+    return NextResponse.json(publicDashboard ? publicDashboardSummary(summary) : summary);
   } catch (error) {
-    if (isDatabaseNotConfiguredError(error)) {
+    if (isDatabaseNotConfiguredError(error) || isDatabaseMigrationMissingError(error)) {
       return NextResponse.json(
-        { ok: false, error: "数据库未配置", message: error.message },
+        { ok: false, error: "数据库未配置", message: "数据库尚未准备好，请联系维护者。" },
         { status: 503 },
       );
     }

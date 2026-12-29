@@ -304,3 +304,22 @@ function validReview() {
     badCases: [],
   };
 }
+
+test("concurrent generation claims each evaluation task once", async () => {
+  const repository = new MemoryEvaluationRepository();
+  let calls = 0;
+  const service = new EvaluationService(repository, {
+    async generate() {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 8));
+      return { hooks: [0, 1, 2].map((index) => ({ content: `Hook ${index}`, styleTag: "测试", recommendReason: "测试" })) };
+    },
+  });
+  const { adminId, runId } = await setupRunWithService(service);
+  await Promise.all([service.generateNext(adminId, runId), service.generateNext(adminId, runId)]);
+  const run = (await service.getState()).runs.find((item) => item.id === runId)!;
+  assert.equal(calls, 4);
+  assert.equal(run.candidates.length, 12);
+  assert.equal(new Set(run.candidates.map((item) => `${item.generationTaskId}:${item.candidateIndex}`)).size, 12);
+  assert.equal(run.generationTasks.some((item) => item.claimId), false);
+});

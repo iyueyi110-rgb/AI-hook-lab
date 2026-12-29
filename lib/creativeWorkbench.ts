@@ -49,6 +49,7 @@ export function buildWorkbenchBrief(input: WorkbenchBriefInput): Partial<Creativ
     ...(targetAudience ? { targetAudience } : {}),
     ...(input.emotionTone ? { emotionTone: input.emotionTone } : {}),
     wordLimitBand: wordLimitToBand(input.wordLimit),
+    wordLimit: input.wordLimit,
     ...(imageDescription ? { imageDescription } : {}),
   };
 }

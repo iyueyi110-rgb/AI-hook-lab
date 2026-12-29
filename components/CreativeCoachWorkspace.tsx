@@ -101,6 +101,7 @@ export const CreativeCoachWorkspace = React.forwardRef<
 }, ref) {
   const coach = useCreativeCoach({ onFinalized, track });
   const [message, setMessage] = React.useState("");
+  const [topicFactHint, setTopicFactHint] = React.useState("");
   const [pendingSeeded, setPendingSeeded] = React.useState<{
     brief: Partial<CreativeBrief>;
     seedCandidates: Candidate[];
@@ -708,6 +709,28 @@ export const CreativeCoachWorkspace = React.forwardRef<
               <p className="font-extrabold">{coach.error.title}</p>
               <p className="mt-1">{coach.error.message}</p>
             </div>
+          )}
+
+          {run && (allowed(allowedCommands, "frame_topic") || run.topicAngles?.length) && (
+            <section className="rounded-[10px] border border-[var(--color-line)] p-3">
+              <h3 className="text-xs font-extrabold">话题切口</h3>
+              {allowed(allowedCommands, "frame_topic") && <>
+                <input aria-label="切口真实细节" className="control-base mt-2 w-full p-2 text-xs" maxLength={120} placeholder="可选：填入已确认的真实细节" value={topicFactHint} onChange={(event) => setTopicFactHint(event.target.value)} />
+                <button className="button-secondary mt-2" disabled={coach.loading} onClick={() => void coach.submitCommand({ type: "frame_topic", ...(topicFactHint.trim() ? { factHint: topicFactHint.trim() } : {}) })} type="button">推进 3 个切口</button>
+              </>}
+              {run.topicAngles?.map((angle) => <p className="mt-2 text-xs" key={angle.angleType}><strong>{angle.label}</strong> · {angle.framedTopic} · {angle.factSlotPrompt}</p>)}
+            </section>
+          )}
+          {run?.status === "completed" && (
+            <section className="rounded-[10px] border border-[var(--color-line)] p-3">
+              <h3 className="text-xs font-extrabold">定稿后的承接提纲</h3>
+              <button className="button-secondary mt-2" disabled={coach.loading || !allowed(allowedCommands, "advance_topic")} onClick={() => void coach.submitCommand({ type: "advance_topic" })} type="button">{run.progressionPlan ? "重新生成承接提纲" : "往下推进话题"}</button>
+              {run.progressionPlan && <div className="mt-2 space-y-2 text-xs">
+                <p>{run.progressionPlan.bridgeSentence}</p>
+                {run.progressionPlan.beats.map((beat) => <p key={beat.step}>{beat.step}. {beat.goal}：{beat.outline}</p>)}
+                {run.progressionPlan.followUpTopics.map((follow) => <p key={follow.type}>下一期：{follow.title}</p>)}
+              </div>}
+            </section>
           )}
 
           {run?.status === "failed" && run.recoverable && allowed(allowedCommands, "retry") && (

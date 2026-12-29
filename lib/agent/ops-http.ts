@@ -1,4 +1,4 @@
-import { DatabaseNotConfiguredError } from "../persistence";
+import { DatabaseNotConfiguredError } from "../persistence.ts";
 import type { EvaluationUser } from "../evaluation/types";
 import { OpsProviderError } from "./ops-provider";
 import { OpsSessionConflictError } from "./ops-repository";

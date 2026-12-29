@@ -22,7 +22,8 @@ export type AnalyticsEventType =
   | "agent_final_confirmed"
   | "agent_memory_applied"
   | "agent_memory_deleted"
-  | "agent_strategy_event";
+  | "agent_strategy_event"
+  | "topic_queued" | "topic_angle_generated" | "topic_angle_adopted" | "topic_plan_generated" | "topic_spinoff_created";
 
 interface AnalyticsEvent {
   type: AnalyticsEventType;

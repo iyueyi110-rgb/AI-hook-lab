@@ -67,6 +67,11 @@ test("coach commands are gated by the server allowedCommands contract", () => {
   assert.equal(canSubmitCoachCommand(current, "rewrite_candidate"), true);
   assert.equal(canSubmitCoachCommand(current, "confirm_final"), false);
   assert.equal(canSubmitCoachCommand(null, "retry"), false);
+  const completed = response(["advance_topic"]);
+  completed.run.status = "completed";
+  completed.needsInput = false;
+  assert.equal(canSubmitCoachCommand(completed, "advance_topic"), true);
+  assert.equal(canSubmitCoachCommand({ ...completed, allowedCommands: [] }, "advance_topic"), false);
 });
 
 test("coach endpoints keep image analysis on the agent route", () => {

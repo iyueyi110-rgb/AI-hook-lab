@@ -31,6 +31,7 @@ Mock 评测使用 `dataOrigin=evaluation_set` 和 `executionMode=mock`。它可�
 PostgreSQL 表包括用户、会话、案例、Prompt 版本、批次、候选生成、人工评分、成对盲评、Bad Case 和审计记录。批次保存案例、Prompt、模型参数和 SHA-256 快照，历史 Prompt 内容不可覆盖。
 
 ```bash
+npm run db:migrate  # 配置 PostgreSQL 时先建表
 npm run eval:migrate
 npm run eval:seed
 ```

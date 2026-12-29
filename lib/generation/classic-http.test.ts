@@ -124,3 +124,28 @@ test("production classic generation fails closed without a valid IP hash secret"
     message: "服务配置尚未完成，请稍后重试或联系维护者。",
   });
 });
+
+test("cross-origin generation is rejected before provider or quota", async () => {
+  const handler = createClassicGenerateHandler({ repository: new MemoryAgentRepository(), env: env(), generate: async () => generatedResponse() });
+  const request = post("203.0.113.10");
+  request.headers.set("origin", "https://untrusted.test");
+  assert.equal((await handler(request)).status, 403);
+});
+
+test("inline rewrite does not enter the classic candidate funnel", async () => {
+  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const directory = await mkdtemp(join(tmpdir(), "rewrite-analytics-"));
+  const store = join(directory, "candidates.json");
+  try {
+    const handler = createClassicGenerateHandler({ repository: new MemoryAgentRepository(),
+      env: env({ CANDIDATE_ANALYTICS_STORE_PATH: store }), generate: async () => generatedResponse() });
+    assert.equal((await handler(post("203.0.113.10", { ...requestBody, count: 3,
+      rewriteSource: "原句", rewriteInstruction: "写短一点" }))).status, 200);
+    await assert.rejects(() => readFile(store, "utf8"), { code: "ENOENT" });
+    assert.equal((await handler(post("203.0.113.10"))).status, 200);
+    const saved = JSON.parse(await readFile(store, "utf8"));
+    assert.equal(saved.tasks.length, 1);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

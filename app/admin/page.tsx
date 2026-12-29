@@ -8,7 +8,7 @@ import {
 } from "@/lib/adminAccess";
 import { isOpsAgentEnabled } from "@/lib/agent/ops-http";
 import { listCandidateFunnelRows, summarizeCandidateFunnel } from "@/lib/candidateAnalytics";
-import { getDashboardSummary } from "@/lib/dashboardStore";
+import { getDashboardSummary, publicDashboardSummary } from "@/lib/dashboardStore";
 import { getCurrentEvaluationUser } from "@/lib/evaluation/server";
 import { getPersistenceMode } from "@/lib/persistence";
 import { isStrategyCardsEnabled } from "@/lib/strategy/http";
@@ -43,7 +43,7 @@ export default async function AdminPage() {
     <DashboardClient
       adminNavigation={access === "authorized"}
       initialCandidateSummary={initialCandidateSummary}
-      initialSummary={await getDashboardSummary()}
+      initialSummary={publicDashboard ? publicDashboardSummary(await getDashboardSummary()) : await getDashboardSummary()}
       opsAgentEnabled={isOpsAgentEnabled()}
       strategyCardsEnabled={isStrategyCardsEnabled()}
     />

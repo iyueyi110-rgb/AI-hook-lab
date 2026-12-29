@@ -5,7 +5,8 @@ import {
   Copy,
   Heart,
 } from "@phosphor-icons/react";
-import type { HistoryItem, HookResult, PlatformSatisfaction } from "@/lib/types";
+import type { FavoriteSnapshot } from "@/hooks/useFavorites";
+import type { HookResult, PlatformSatisfaction } from "@/lib/types";
 import { PLATFORM_CONFIG } from "@/lib/constants";
 import { EMPTY_COPY, RESULT_COPY } from "@/content/copy";
 import { DrawerShell } from "./DrawerShell";
@@ -13,8 +14,7 @@ import { DrawerShell } from "./DrawerShell";
 interface FavoritesDrawerProps {
   open: boolean;
   onClose: () => void;
-  history: HistoryItem[];
-  favoritedIds: string[];
+  snapshots: FavoriteSnapshot[];
   onToggleFavorite: (id: string) => void;
   onToggleAdopted: (id: string) => void;
   onSetSatisfaction: (id: string, rating: PlatformSatisfaction) => void;
@@ -24,22 +24,23 @@ interface FavoritesDrawerProps {
 export function FavoritesDrawer({
   open,
   onClose,
-  history,
-  favoritedIds,
+  snapshots,
   onToggleFavorite,
   onToggleAdopted,
   onSetSatisfaction,
   onCopyHook,
 }: FavoritesDrawerProps) {
-  const favoritedHooks = history
-    .flatMap((item) =>
-      item.hooks.map((hook) => ({
-        ...hook,
-        topic: item.topic,
-        platform: item.platform,
-      })),
-    )
-    .filter((hook) => favoritedIds.includes(hook.id));
+  const favoritedHooks = snapshots.map((snapshot) => ({
+    id: snapshot.hookId,
+    text: snapshot.editedText ?? snapshot.text,
+    style: snapshot.style,
+    reasoning: "",
+    topic: snapshot.topic,
+    platform: snapshot.platform,
+    overallScore: snapshot.overallScore,
+    adopted: snapshot.adopted,
+    platformSatisfaction: snapshot.platformSatisfaction,
+  }));
 
   const handleCopy = async (hook: (typeof favoritedHooks)[number]) => {
     try {
@@ -81,7 +82,7 @@ export function FavoritesDrawer({
                   <span className="text-[var(--color-accent)]">{hook.style}</span>
                   <span className="text-[var(--color-muted)]">{PLATFORM_CONFIG[hook.platform]?.label}</span>
                 </div>
-                <span className="text-xs font-black tabular-nums">{hook.overallScore ?? hook.score ?? "?"}/10</span>
+                <span className="text-xs font-black tabular-nums">{hook.overallScore == null ? "暂无参考分" : `${hook.overallScore}/10`}</span>
               </div>
               <p className="mt-3 text-sm font-semibold leading-6 text-[var(--color-ink)]">{hook.text}</p>
               <p className="mt-2 truncate text-[11px] text-[var(--color-muted)]">主题：{hook.topic}</p>

@@ -73,6 +73,7 @@ export function normalizeBrief(input: BriefInput | unknown, clarificationAttempt
       wordLimitBand: MEMORY_WORD_LIMIT_BANDS.includes(value.wordLimitBand as WordLimitBand)
         ? value.wordLimitBand as WordLimitBand
         : MEMORY_WORD_LIMIT_BANDS[1],
+      wordLimit: typeof value.wordLimit === "number" && Number.isInteger(value.wordLimit) && value.wordLimit >= 30 && value.wordLimit <= 150 ? value.wordLimit : undefined,
       preferredStyle: preferredStyle as string | undefined,
       avoidBadcaseTags: Array.isArray(value.avoidBadcaseTags)
         ? [...new Set(value.avoidBadcaseTags.filter((tag): tag is string => typeof tag === "string"))]

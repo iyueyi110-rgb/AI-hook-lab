@@ -3,7 +3,8 @@ import {
   getAgentRepository,
   type AgentRepository,
 } from "../agent/repository.ts";
-import { DatabaseNotConfiguredError } from "../persistence.ts";
+import { DatabaseNotConfiguredError, isDatabaseMigrationMissingError } from "../persistence.ts";
+import { isSameOriginRequest } from "../sameOrigin.ts";
 import {
   normalizeAnalyticsTaskId,
   persistGenerationComplete,
@@ -51,7 +52,7 @@ function createTaskId(): string {
 }
 
 function unavailablePersistence(error: unknown): boolean {
-  if (error instanceof DatabaseNotConfiguredError) return true;
+  if (error instanceof DatabaseNotConfiguredError || isDatabaseMigrationMissingError(error)) return true;
   const code = error && typeof error === "object" && "code" in error
     ? String(error.code)
     : "";
@@ -88,6 +89,7 @@ export function createClassicGenerateHandler(options: ClassicGenerateHandlerOpti
   }
 
   return async function handleClassicGenerateRequest(request: Request): Promise<Response> {
+    if (!isSameOriginRequest(request)) return json({ error: "请求来源不匹配" }, 403);
     const apiKey = env.DEEPSEEK_API_KEY;
     if (!apiKey) return providerError(new GenerationError("missing_key"));
 
@@ -111,7 +113,8 @@ export function createClassicGenerateHandler(options: ClassicGenerateHandlerOpti
       await reserveQuota(request);
       const taskId = normalized.taskId as string;
       const startedAt = new Date().toISOString();
-      if (candidateAnalyticsEnabled) {
+      const trackCandidates = candidateAnalyticsEnabled && !(normalized.count === 3 && normalized.rewriteSource);
+      if (trackCandidates) {
         await persistGenerationStart({ taskId, request: normalized, startedAt, env }).catch((error) => {
           console.error("[candidate-analytics] generation start persistence failed", error);
         });
@@ -119,7 +122,8 @@ export function createClassicGenerateHandler(options: ClassicGenerateHandlerOpti
       try {
         const response = await generate({ request: normalized, apiKey });
         const responseWithTask = { ...response, taskId };
-        if (candidateAnalyticsEnabled) {
+        const trackCandidates = candidateAnalyticsEnabled && !(normalized.count === 3 && normalized.rewriteSource);
+      if (trackCandidates) {
           await persistGenerationComplete({
             taskId,
             request: normalized,
@@ -132,7 +136,8 @@ export function createClassicGenerateHandler(options: ClassicGenerateHandlerOpti
         }
         return json(responseWithTask);
       } catch (error) {
-        if (candidateAnalyticsEnabled) {
+        const trackCandidates = candidateAnalyticsEnabled && !(normalized.count === 3 && normalized.rewriteSource);
+      if (trackCandidates) {
           await persistGenerationFailure({ taskId, request: normalized, startedAt, env }).catch((persistenceError) => {
             console.error("[candidate-analytics] generation failure persistence failed", persistenceError);
           });

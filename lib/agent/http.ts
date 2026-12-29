@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { DatabaseNotConfiguredError } from "../persistence.ts";
+import { DatabaseNotConfiguredError, isDatabaseMigrationMissingError } from "../persistence.ts";
 import { generateCoachHooks } from "../generation/coach.ts";
+import { generateTopicProgression } from "../generation/progression.ts";
 import { decideBriefPatch } from "../generation/decision.ts";
 import { GenerationError } from "../generation/service.ts";
 import { analyzeImageFile, ImageAnalysisError, MAX_IMAGE_BYTES } from "../imageAnalysis.ts";
@@ -165,6 +166,12 @@ function parseCommand(value: unknown): AgentCommand {
         ...(command.strategyRef === undefined ? {} : { strategyRef: command.strategyRef }),
       } as AgentCommand;
     }
+    case "frame_topic":
+      exactKeys(command, ["type", "factHint"], ["type"]);
+      return { type: "frame_topic", ...(command.factHint === undefined ? {} : { factHint: nonEmpty(command.factHint, "factHint", 120) }) };
+    case "advance_topic":
+      exactKeys(command, ["type"], ["type"]);
+      return { type: "advance_topic" };
     case "confirm_final": case "retry":
       exactKeys(command, ["type"], ["type"]);
       return { type: command.type };
@@ -192,7 +199,7 @@ function errorResponse(error: unknown): Response {
   if (error instanceof StrategyNotFoundError) return json({ error: "strategy_not_found", message: "strategy_not_found" }, 409);
   if (error instanceof AgentQuotaError) return json({ error: error.code, message: error.message }, 429, { "Retry-After": String(error.retryAfterSeconds) });
   if (error instanceof ImageAnalysisError) return json({ error: error.title, message: error.message }, error.status);
-  if (error instanceof DatabaseNotConfiguredError) return json({ error: "database_unavailable", message: error.message }, 503);
+  if (error instanceof DatabaseNotConfiguredError || isDatabaseMigrationMissingError(error)) return json({ error: "database_unavailable", message: "数据库尚未准备好，请联系维护者。" }, 503);
   const externalCode = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
   if (["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "57P01", "53300"].includes(externalCode) || externalCode.startsWith("08")) {
     return json({ error: "database_unavailable", message: "开头助手暂时无法读取任务，请稍后重试。" }, 503);
@@ -219,6 +226,7 @@ export function createAgentHttpHandlers(options: HandlerOptions = {}) {
       ready = repository.initialize();
       service = createCreativeCoachService({
         repository,
+        progress: (input) => generateTopicProgression(input, { apiKey: env.DEEPSEEK_API_KEY }),
         generate: (request, execution) => generateCoachHooks(request, {
           apiKey: env.DEEPSEEK_API_KEY,
           timeoutMs: execution.timeoutMs,

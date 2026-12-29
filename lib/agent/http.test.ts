@@ -421,3 +421,18 @@ test("production requires an IP hash secret and same-IP cookie rotation cannot b
   assert.equal(rejected.status, 429);
   assert.match(rejected.headers.get("retry-after") ?? "", /^\d+$/);
 });
+
+test("progression commands pass strict HTTP parsing", async () => {
+  const handlers = setup();
+  const created = await createRun(handlers);
+  const path = `/api/agent/runs/${created.body.run.id}/turns`;
+  const invalid = await handlers.turn(jsonRequest(path, { expectedRevision: 0,
+    command: { type: "frame_topic", factHint: "secret", extra: true } }, created.cookie), created.body.run.id);
+  assert.equal(invalid.status, 400);
+  const framed = await handlers.turn(jsonRequest(path, { expectedRevision: 0,
+    command: { type: "frame_topic" } }, created.cookie), created.body.run.id);
+  assert.notEqual(framed.status, 400);
+  const advanced = await handlers.turn(jsonRequest(path, { expectedRevision: 0,
+    command: { type: "advance_topic" } }, created.cookie), created.body.run.id);
+  assert.notEqual(advanced.status, 400);
+});

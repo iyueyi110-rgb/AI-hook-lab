@@ -15,6 +15,7 @@ import {
 interface CreatorFeedbackDialogProps {
   request: CreatorFeedbackRequest | null;
   onSkip: () => void;
+  onCancel?: () => void;
   onSubmit: (submission: CreatorFeedbackSubmission) => void;
 }
 
@@ -47,6 +48,7 @@ const copyByTrigger: Record<
 export function CreatorFeedbackDialog({
   request,
   onSkip,
+  onCancel,
   onSubmit,
 }: CreatorFeedbackDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -62,14 +64,14 @@ export function CreatorFeedbackDialog({
     requestAnimationFrame(() => panelRef.current?.focus());
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onSkip();
+      if (event.key === "Escape") (onCancel ?? onSkip)();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       previousFocusRef.current?.focus();
     };
-  }, [onSkip, request]);
+  }, [onCancel, onSkip, request]);
 
   if (!request) return null;
 
@@ -131,7 +133,7 @@ export function CreatorFeedbackDialog({
               {copy.description}
             </p>
           </div>
-          <button aria-label="跳过并关闭反馈" className="button-secondary h-10 min-h-10 w-10 justify-center p-0" onClick={onSkip} type="button">
+          <button aria-label="关闭反馈" className="button-secondary h-10 min-h-10 w-10 justify-center p-0" onClick={onCancel ?? onSkip} type="button">
             <X aria-hidden="true" size={17} weight="bold" />
           </button>
         </div>

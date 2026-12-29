@@ -1,9 +1,11 @@
+import { getSharedPostgresPool } from "../persistence/postgresPool.ts";
+import { writeJsonAtomically } from "../persistence/jsonFileStore.ts";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool } from "pg";
 
-import { DatabaseNotConfiguredError, getConfiguredDatabaseUrl, getPersistenceMode } from "../persistence";
+import { DatabaseNotConfiguredError, getConfiguredDatabaseUrl, getPersistenceMode } from "../persistence.ts";
 import type { OpsAgentSession } from "./ops-types";
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1_000;
@@ -62,9 +64,7 @@ export class JsonOpsAgentRepository implements OpsAgentRepository {
   }
 
   private async write(state: JsonState): Promise<void> {
-    const temporary = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
-    await rename(temporary, this.filePath);
+    await writeJsonAtomically(this.filePath, state);
   }
 
   private transact<T>(operation: (state: JsonState) => Promise<T> | T): Promise<T> {
@@ -118,7 +118,7 @@ export class PostgresOpsAgentRepository implements OpsAgentRepository {
   private initialized?: Promise<void>;
   private readonly pool: Pool;
   constructor(pool: Pool) { this.pool = pool; }
-  initialize(): Promise<void> { this.initialized ??= this.pool.query(OPS_AGENT_SCHEMA_SQL).then(() => undefined); return this.initialized; }
+  initialize(): Promise<void> { this.initialized ??= Promise.resolve(); return this.initialized; }
 
   async create(ownerUserId: string, now = new Date()): Promise<OpsAgentSession> {
     await this.initialize();
@@ -157,6 +157,6 @@ export function getOpsAgentRepository(): OpsAgentRepository {
   const mode = getPersistenceMode();
   if (mode === "unavailable") throw new DatabaseNotConfiguredError();
   const databaseUrl = getConfiguredDatabaseUrl();
-  repository = databaseUrl ? new PostgresOpsAgentRepository(new Pool({ connectionString: databaseUrl, max: 3 })) : new JsonOpsAgentRepository();
+  repository = databaseUrl ? new PostgresOpsAgentRepository(getSharedPostgresPool(databaseUrl)) : new JsonOpsAgentRepository();
   return repository;
 }

@@ -1,5 +1,7 @@
+import { getSharedPostgresPool } from "../persistence/postgresPool.ts";
+import { writeJsonAtomically } from "../persistence/jsonFileStore.ts";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool, type PoolClient, type PoolConfig } from "pg";
 
@@ -8,7 +10,7 @@ import { withPostgresTransactionClient } from "../postgresTransactionContext.ts"
 import { trimRecentMessages } from "./budget.ts";
 import { recordMemory } from "./memory.ts";
 import { assertExpectedRevision } from "./machine.ts";
-import { isAgentSchemaCurrent, runAgentMigrations } from "./migrations.ts";
+import { isAgentSchemaCurrent } from "./migrations.ts";
 import type { AgentRun, Memory, MemoryKey } from "./types.ts";
 import type { AgentQuotaUsage } from "./quota.ts";
 
@@ -379,18 +381,16 @@ export class JsonAgentRepository implements AgentRepository {
     return state;
   }
   private async write(state: AgentState): Promise<void> {
-    const temporary = `${this.filePath}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-    await writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
-    await rename(temporary, this.filePath);
+    await writeJsonAtomically(this.filePath, state);
   }
 }
 
 export class PostgresAgentRepository implements AgentRepository {
   readonly mode = "postgres" as const;
   private readonly pool: Pool;
-  constructor(connectionString: string) { this.pool = new Pool(createAgentPostgresPoolConfig(connectionString)); }
+  constructor(connectionString: string) { this.pool = getSharedPostgresPool(connectionString); }
   async initialize(): Promise<void> {
-    if (!(await isAgentSchemaCurrent(this.pool))) await runAgentMigrations(this.pool);
+    if (!(await isAgentSchemaCurrent(this.pool))) throw new Error("Agent schema is not initialized; run npm run db:migrate");
   }
   async read(scope?: AgentRepositoryScope): Promise<AgentState> {
     const keys = shardKeys(scope);

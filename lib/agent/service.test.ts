@@ -6,6 +6,8 @@ import test from "node:test";
 
 import { GenerationError } from "../generation/service.ts";
 import { generateCoachHooks } from "../generation/coach.ts";
+import type { ProgressionInput } from "../generation/progression.ts";
+import type { TopicAngleOption, TopicProgressionPlan } from "../progression/types.ts";
 import { collectCoachToolEvents } from "../creativeCoachClient.ts";
 import type { GenerateResponse, HookResult, ImageAnalysisResult } from "../types.ts";
 import { JsonAgentRepository, MemoryAgentRepository, type AgentRepository } from "./repository.ts";
@@ -66,11 +68,13 @@ function service(overrides: {
   operationLeaseMs?: number;
   turnTimeoutMs?: number;
   authorizeTool?: (status: AgentRunStatus, tool: ToolName) => void;
+  progress?: (input: ProgressionInput) => Promise<TopicAngleOption[] | TopicProgressionPlan>;
 } = {}) {
   let sequence = 0;
   return createCreativeCoachService({
     repository: overrides.repository ?? new MemoryAgentRepository(),
     generate: overrides.generate ?? (async (request) => generated(request)),
+    progress: overrides.progress,
     analyzeImage: overrides.analyzeImage ?? (async () => ({
       topic: "图片主题",
       imageDescription: "一张没有个人信息的内容截图",
@@ -331,7 +335,7 @@ test("recovers an expired decision without persisting the abandoned user message
   assert.equal(recovered.run.revision, 2);
   assert.equal(recovered.run.activeOperation, undefined);
   assert.equal(recovered.run.messages.some((message) => message.content === "post it there"), false);
-  assert.deepEqual(recovered.allowedCommands, ["message"]);
+  assert.deepEqual(recovered.allowedCommands, ["message", "frame_topic"]);
 
   release();
   assert.equal((await original).ok, false);
@@ -428,7 +432,7 @@ test("a complete brief reaches confirmation without an unnecessary clarification
   assert.equal(created.response.run.status, "awaiting_brief_confirmation");
   assert.equal(created.response.run.clarificationAttempts, 0);
   assert.equal(created.response.needsInput, true);
-  assert.deepEqual(created.response.allowedCommands, ["message", "confirm_brief"]);
+  assert.deepEqual(created.response.allowedCommands, ["message", "confirm_brief", "frame_topic"]);
   assert.doesNotMatch(created.response.messages.map((message) => message.content).join(" "), /missing|缺少/i);
 });
 
@@ -1020,4 +1024,64 @@ test("explicit empty avoid tags override remembered tags and summaries stay curr
   assert.equal(second.response.run.appliedMemoryKeys?.includes("avoid_badcase_tag"), false);
   assert.equal(second.response.run.summary.status, second.response.run.status);
   assert.equal(second.response.run.summary.candidateCount, second.response.run.candidates.length);
+});
+
+test("topic progression checks revisions and binds the plan to the finalized candidate", async () => {
+  const angles: TopicAngleOption[] = ["conflict_scene", "counter_intuitive", "concrete_constraint"].map((angleType) => ({
+    angleType: angleType as TopicAngleOption["angleType"], label: "具体切口", framedTopic: "做周报的真实场景",
+    suggestedAudience: "产品经理", rationale: "更具体", factSlotPrompt: "实际遇到什么？",
+  }));
+  const coach = service({ progress: async (input) => input.mode === "angles" ? angles : {
+    basedOnHookId: input.adoptedHookId!, basedOnHookText: input.adoptedHookText!, bridgeSentence: "接下来先说场景。",
+    beats: [{ step: 1, goal: "展开", outline: "留真实素材", factPlaceholder: "[填入真实细节]" }, { step: 2, goal: "收束", outline: "再给方法" }],
+    engagementCue: "你会怎么做？", followUpTopics: [
+      { type: "pitfall", title: "避坑", relation: "前置" }, { type: "deep_dive", title: "深挖", relation: "细节" },
+      { type: "variant", title: "变体", relation: "不同人群" },
+    ],
+  } });
+  const created = await coach.createRun(undefined, { brief: completeBrief });
+  const { sessionToken, response } = created;
+  const framed = await coach.submitTurn(sessionToken, response.run.id, response.run.revision, { type: "frame_topic" });
+  assert.deepEqual(framed.run.topicAngles, angles);
+  await assert.rejects(() => coach.submitTurn(sessionToken, response.run.id, response.run.revision, { type: "frame_topic" }), /Expected revision/);
+  const reviewed = await coach.submitTurn(sessionToken, response.run.id, framed.run.revision, { type: "confirm_brief" });
+  const selected = await coach.submitTurn(sessionToken, response.run.id, reviewed.run.revision, { type: "select_candidate", candidateId: reviewed.candidates[0]!.id });
+  const finalized = await coach.submitTurn(sessionToken, response.run.id, selected.run.revision, { type: "confirm_final" });
+  const advanced = await coach.submitTurn(sessionToken, response.run.id, finalized.run.revision, { type: "advance_topic" });
+  assert.equal(advanced.run.progressionPlan?.basedOnHookId, reviewed.candidates[0]!.id);
+  assert.equal(advanced.run.status, "completed");
+});
+
+test("expired progression lease preserves completed final and can be retried", async () => {
+  const repository = new MemoryAgentRepository();
+  const coach = service({ repository, now: () => new Date("2026-07-19T00:00:00.000Z"), operationLeaseMs: 1_000 });
+  const created = await coach.createRun(undefined, { brief: completeBrief });
+  await repository.transaction((state) => {
+    const run = state.runs.find((item) => item.id === created.response.run.id)!;
+    run.status = "completed";
+    run.selectedCandidateId = "selected";
+    run.candidates = [{ id: "selected", text: "真实开头", style: "场景", reasoning: "真实细节", overallScore: 8,
+      scores: { impact: 8, platformFit: 8, actionability: 8, shareability: 8 }, badcaseTags: [] }];
+    run.activeOperation = { id: "expired-progression", kind: "progression", startedAt: "2020-01-01T00:00:00.000Z" };
+    run.toolCalls.push({ id: "expired-call", tool: "advance_topic_plan", input: {}, status: "requested", createdAt: "2020-01-01T00:00:00.000Z" });
+  });
+  const recovered = await coach.getRun(created.sessionToken, created.response.run.id);
+  assert.equal(recovered.run.status, "completed");
+  assert.equal(recovered.run.selectedCandidateId, "selected");
+  assert.equal(recovered.run.toolResults.at(-1)?.error?.code, "operation_expired");
+  assert.equal(recovered.run.activeOperation, undefined);
+});
+
+test("progression provider failure returns the current revision for retry", async () => {
+  const repository = new MemoryAgentRepository();
+  const coach = service({ repository, progress: async () => { throw new GenerationError("upstream", { status: 503 }); } });
+  const created = await coach.createRun(undefined, { brief: completeBrief });
+  let failure: AgentProviderError | undefined;
+  try { await coach.submitTurn(created.sessionToken, created.response.run.id, created.response.run.revision, { type: "frame_topic" }); }
+  catch (error) { if (error instanceof AgentProviderError) failure = error; else throw error; }
+  assert.ok(failure);
+  const latest = await coach.getRun(created.sessionToken, created.response.run.id);
+  assert.equal(failure.response.run.revision, latest.run.revision);
+  assert.equal(latest.run.activeOperation, undefined);
+  await assert.rejects(() => coach.submitTurn(created.sessionToken, created.response.run.id, latest.run.revision, { type: "frame_topic" }), AgentProviderError);
 });

@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { getSharedPostgresPool } from "../persistence/postgresPool.ts";
+import { writeJsonAtomically } from "../persistence/jsonFileStore.ts";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool, type PoolClient } from "pg";
 
@@ -181,9 +182,7 @@ export class JsonStrategyRepository implements StrategyRepository {
   }
 
   private async write(state: StrategyStoreState): Promise<void> {
-    const temporary = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
-    await rename(temporary, this.filePath);
+    await writeJsonAtomically(this.filePath, state);
   }
 }
 
@@ -248,7 +247,7 @@ export class PostgresStrategyRepository implements StrategyRepository {
   constructor(pool: Pool) { this.pool = pool; }
 
   initialize(): Promise<void> {
-    this.initialized ??= this.pool.query(STRATEGY_SCHEMA_SQL).then(() => undefined);
+    this.initialized ??= Promise.resolve();
     return this.initialized;
   }
 
@@ -392,7 +391,7 @@ export function getStrategyRepository(): StrategyRepository {
   if (mode === "unavailable") throw new DatabaseNotConfiguredError();
   const databaseUrl = getConfiguredDatabaseUrl();
   singleton = databaseUrl
-    ? new PostgresStrategyRepository(new Pool({ connectionString: databaseUrl, max: 5 }))
+    ? new PostgresStrategyRepository(getSharedPostgresPool(databaseUrl))
     : new JsonStrategyRepository(process.env.STRATEGY_STORE_PATH || undefined);
   return singleton;
 }

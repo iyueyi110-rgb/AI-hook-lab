@@ -159,6 +159,10 @@ npm run build
 npm run security:scan
 ```
 
+### PostgreSQL 数据库迁移
+
+正式环境配置 `DATABASE_URL` 后，部署新代码前先运行 `npm run db:migrate`。业务请求不执行建表；本地 JSON 模式不需要此步骤。
+
 ### 离线评测命令
 
 ```bash

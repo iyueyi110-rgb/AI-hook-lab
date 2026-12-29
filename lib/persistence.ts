@@ -40,3 +40,9 @@ export function isDatabaseNotConfiguredError(
 ): error is DatabaseNotConfiguredError {
   return error instanceof DatabaseNotConfiguredError;
 }
+
+export function isDatabaseMigrationMissingError(error: unknown): boolean {
+  const missing = Boolean(error && typeof error === "object" && "code" in error && error.code === "42P01");
+  if (missing) console.error("[persistence] Missing schema; run npm run db:migrate before serving requests.");
+  return missing;
+}

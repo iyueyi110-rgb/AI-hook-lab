@@ -23,6 +23,8 @@ import {
   PLATFORM_CONFIG,
 } from "@/lib/constants";
 import { MAX_TOPIC_LENGTH } from "@/lib/promptTemplates";
+import { TopicAnglePicker } from "./TopicAnglePicker";
+import type { TopicAngleOption } from "@/lib/progression/types";
 import { FORM_COPY, HOME_COPY } from "@/content/copy";
 
 interface InputPanelProps {
@@ -39,7 +41,13 @@ interface InputPanelProps {
   wordLimit: number;
   setWordLimit: (n: number) => void;
   status: GenerateStatus;
+  primary?: boolean;
   onGenerate: () => void;
+  onAngles: () => void;
+  angles: TopicAngleOption[];
+  anglesLoading: boolean;
+  onSelectAngle: (angle: TopicAngleOption, fact: string, generate: boolean) => void;
+  onClearAngles: () => void;
   coachEnabled: boolean;
   onClarify: () => void;
   imagePreviewUrl: string | null;
@@ -48,6 +56,9 @@ interface InputPanelProps {
   imageAnalysisError: string | null;
   onImageSelect: (file: File) => void;
   onClearImage: () => void;
+  onImageDescriptionChange: (value: string) => void;
+  imageDescriptionDisabled: boolean;
+  onImageDescriptionDisabledChange: (value: boolean) => void;
 }
 
 function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
@@ -72,7 +83,9 @@ export function InputPanel({
   wordLimit,
   setWordLimit,
   status,
+  primary = true,
   onGenerate,
+  onAngles, angles, anglesLoading, onSelectAngle, onClearAngles,
   coachEnabled,
   onClarify,
   imagePreviewUrl,
@@ -80,9 +93,10 @@ export function InputPanel({
   isAnalyzing,
   imageAnalysisError,
   onImageSelect,
-  onClearImage,
+  onClearImage, onImageDescriptionChange, imageDescriptionDisabled, onImageDescriptionDisabledChange,
 }: InputPanelProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [imageOpen, setImageOpen] = useState(Boolean(imagePreviewUrl));
   const [dragActive, setDragActive] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const imageInputId = useId();
@@ -93,7 +107,7 @@ export function InputPanel({
   const canGenerate = topic.trim().length > 0 && !loading && !isAnalyzing;
 
   const selectFile = (file?: File) => {
-    if (file && !loading) onImageSelect(file);
+    if (file && !loading) { setImageOpen(true); onImageSelect(file); }
   };
 
   return (
@@ -113,6 +127,93 @@ export function InputPanel({
 
       <div className="space-y-5 p-5 md:p-6">
         <div>
+          <FieldLabel htmlFor="topic">{FORM_COPY.topicLabel}</FieldLabel>
+          <div className="relative">
+            <textarea
+              autoFocus
+              className="control-base min-h-24 w-full resize-none px-3.5 py-3 pr-14 text-sm font-semibold leading-6 placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)]"
+              disabled={loading}
+              id="topic"
+              maxLength={MAX_TOPIC_LENGTH}
+              onChange={(event) => setTopic(event.target.value)}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canGenerate) {
+                  onGenerate();
+                }
+              }}
+              placeholder={FORM_COPY.topicPlaceholder}
+              value={topic}
+            />
+            <span className="absolute bottom-2.5 right-3 text-[11px] font-semibold tabular-nums text-[var(--color-muted)]">
+              {topic.length}/{MAX_TOPIC_LENGTH}
+            </span>
+          </div>
+        </div>
+
+        <div>
+          <button className="button-secondary" disabled={topic.trim().length < 2 || anglesLoading} onClick={onAngles} type="button">{anglesLoading ? "正在推进…" : "推进 3 个切口"}</button>
+          {topic.trim().length > 0 && topic.trim().length < 10 && <p className="mt-1 text-xs text-[var(--color-muted)]">主题较宽，可先推进具体切口。</p>}
+          {angles.length > 0 && <TopicAnglePicker key={angles.map((angle) => angle.framedTopic).join("|")} angles={angles} onSelect={onSelectAngle} onClose={onClearAngles} />}
+        </div>
+
+        <fieldset aria-labelledby={platformLabelId}>
+          <legend className="mb-2 text-xs font-extrabold" id={platformLabelId}>
+            {FORM_COPY.platformLabel}
+          </legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:grid-cols-2">
+            {(Object.keys(PLATFORM_CONFIG) as Platform[]).map((item) => {
+              const selected = platform === item;
+              return (
+                <button
+                  aria-pressed={selected}
+                  className="choice-button control-base relative min-h-10 px-3 text-xs font-bold"
+                  disabled={loading}
+                  key={item}
+                  onClick={() => setPlatform(item)}
+                  type="button"
+                >
+                  {PLATFORM_CONFIG[item].label}
+                  {imageAnalysis?.suggestedPlatform === item && (
+                    <span className="absolute right-1 top-1 text-[9px] font-black text-[var(--color-accent)]">荐</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <fieldset aria-labelledby={contentLabelId}>
+          <legend className="mb-2 text-xs font-extrabold" id={contentLabelId}>
+            {FORM_COPY.contentTypeLabel}
+          </legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:grid-cols-2">
+            {(Object.keys(CONTENT_TYPE_CONFIG) as ContentType[]).map((item) => {
+              const selected = contentType === item;
+              return (
+                <button
+                  aria-pressed={selected}
+                  className="choice-button control-base relative min-h-10 px-3 text-xs font-bold"
+                  disabled={loading}
+                  key={item}
+                  onClick={() => setContentType(item)}
+                  type="button"
+                >
+                  {CONTENT_TYPE_CONFIG[item].label}
+                  {imageAnalysis?.suggestedContentType === item && (
+                    <span className="absolute right-1 top-1 text-[9px] font-black text-[var(--color-accent)]">荐</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="border-t border-[var(--color-line)] pt-4">
+          <button aria-expanded={imageOpen} className="flex w-full items-center justify-between gap-3 text-left text-xs font-extrabold text-[var(--color-graphite)] hover:text-[var(--color-ink)]" onClick={() => setImageOpen((open) => !open)} type="button">
+            <span className="flex items-center gap-2"><Camera aria-hidden="true" size={16} weight="bold" />内容截图与描述（可选）</span>
+            <span className="flex items-center gap-2 text-[var(--color-muted)]">{imagePreviewUrl ? `已附截图 · ${imageDescriptionDisabled ? "描述已停用" : "描述已启用"}` : "未附截图"}<CaretDown aria-hidden="true" className={`transition-transform ${imageOpen ? "rotate-180" : ""}`} size={14} weight="bold" /></span>
+          </button>
+          {imageOpen && <div className="mt-3">        <div>
           <FieldLabel htmlFor={imageInputId}>内容截图（可选）</FieldLabel>
           <div
             className={`relative overflow-hidden rounded-[10px] border border-dashed transition-colors ${
@@ -221,81 +322,12 @@ export function InputPanel({
           </p>
         </div>
 
-        <div>
-          <FieldLabel htmlFor="topic">{FORM_COPY.topicLabel}</FieldLabel>
-          <div className="relative">
-            <textarea
-              autoFocus
-              className="control-base min-h-24 w-full resize-none px-3.5 py-3 pr-14 text-sm font-semibold leading-6 placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)]"
-              disabled={loading}
-              id="topic"
-              maxLength={MAX_TOPIC_LENGTH}
-              onChange={(event) => setTopic(event.target.value)}
-              onKeyDown={(event) => {
-                if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canGenerate) {
-                  onGenerate();
-                }
-              }}
-              placeholder={FORM_COPY.topicPlaceholder}
-              value={topic}
-            />
-            <span className="absolute bottom-2.5 right-3 text-[11px] font-semibold tabular-nums text-[var(--color-muted)]">
-              {topic.length}/{MAX_TOPIC_LENGTH}
-            </span>
-          </div>
+          {imageAnalysis && <label className="mt-3 block text-xs font-bold">图片内容描述（可编辑）
+            <textarea className="control-base mt-2 w-full p-2 text-sm" value={imageAnalysis.imageDescription} onChange={(event) => onImageDescriptionChange(event.target.value)} />
+          </label>}
+          {imageAnalysis && <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={imageDescriptionDisabled} onChange={(event) => onImageDescriptionDisabledChange(event.target.checked)} />本次生成不使用图片描述</label>}
+          </div>}
         </div>
-
-        <fieldset aria-labelledby={platformLabelId}>
-          <legend className="mb-2 text-xs font-extrabold" id={platformLabelId}>
-            {FORM_COPY.platformLabel}
-          </legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:grid-cols-2">
-            {(Object.keys(PLATFORM_CONFIG) as Platform[]).map((item) => {
-              const selected = platform === item;
-              return (
-                <button
-                  aria-pressed={selected}
-                  className="choice-button control-base relative min-h-10 px-3 text-xs font-bold"
-                  disabled={loading}
-                  key={item}
-                  onClick={() => setPlatform(item)}
-                  type="button"
-                >
-                  {PLATFORM_CONFIG[item].label}
-                  {imageAnalysis?.suggestedPlatform === item && (
-                    <span className="absolute right-1 top-1 text-[9px] font-black text-[var(--color-accent)]">荐</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <fieldset aria-labelledby={contentLabelId}>
-          <legend className="mb-2 text-xs font-extrabold" id={contentLabelId}>
-            {FORM_COPY.contentTypeLabel}
-          </legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:grid-cols-2">
-            {(Object.keys(CONTENT_TYPE_CONFIG) as ContentType[]).map((item) => {
-              const selected = contentType === item;
-              return (
-                <button
-                  aria-pressed={selected}
-                  className="choice-button control-base relative min-h-10 px-3 text-xs font-bold"
-                  disabled={loading}
-                  key={item}
-                  onClick={() => setContentType(item)}
-                  type="button"
-                >
-                  {CONTENT_TYPE_CONFIG[item].label}
-                  {imageAnalysis?.suggestedContentType === item && (
-                    <span className="absolute right-1 top-1 text-[9px] font-black text-[var(--color-accent)]">荐</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
 
         <div className="border-t border-[var(--color-line)] pt-4">
           <button
@@ -373,7 +405,7 @@ export function InputPanel({
                       className="choice-button control-base relative min-h-9 px-3 text-xs font-bold"
                       disabled={loading}
                       key={tone}
-                      onClick={() => setEmotionTone(tone)}
+                      onClick={() => setEmotionTone(emotionTone === tone ? "" : tone)}
                       title={EMOTION_TONE_CONFIG[tone].description}
                       type="button"
                     >
@@ -390,7 +422,7 @@ export function InputPanel({
         </div>
 
         <button
-          className="button-primary w-full"
+          className={`${primary ? "button-primary" : "button-secondary"} w-full`}
           disabled={!canGenerate}
           onClick={onGenerate}
           type="button"

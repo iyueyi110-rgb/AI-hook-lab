@@ -2,7 +2,7 @@
 
 ## 上线
 
-1. 备份数据库并执行 `db/migrations/002_strategy_governance.sql`。
+1. 备份数据库并执行 `db/migrations/003_strategy_governance.sql`。
 2. 在预览环境保持 `STRATEGY_CARDS_ENABLED=false`，验证管理员草稿、审核、克隆和版本差异。
 3. 完成少量策略的 Live 固定盲评并手动激活。
 4. 设置 `STRATEGY_CARDS_ENABLED=true`，验证公开查询、Agent 绑定、反馈和观察性看板。

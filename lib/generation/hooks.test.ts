@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GenerationError, type GenerationProvider } from "./service.ts";
-import { generateClassicHooks } from "./hooks.ts";
+import { generateClassicHooks, normalizeClassicRequest } from "./hooks.ts";
 
 const request = {
   topic: "如何写好周报",
@@ -37,7 +37,8 @@ test("preserves the classic ten-hook response contract through the shared servic
   assert.equal(result.contentType, request.contentType);
   assert.equal(result.model, "deepseek-chat");
   assert.equal(result.templateVersion, "v1.1.0");
-  assert.equal(result.hooks[0]?.clickScore, 70);
+  assert.equal(result.hooks[0]?.clickScore, undefined);
+  assert.equal(result.hooks[0]?.overallScore, undefined);
   assert.deepEqual(result.analysis, hookPayload(10).analysis);
 });
 
@@ -55,4 +56,17 @@ test("requires exactly ten classic hooks instead of truncating an oversized resu
     (error: unknown) => error instanceof GenerationError && error.code === "invalid_count"
   );
   assert.equal(calls, 3);
+});
+
+test("rejects personal details in rewrite source and instruction", () => {
+  assert.throws(() => normalizeClassicRequest({ ...request, rewriteSource: "联系 13812345678" }), /请移除或改写/);
+  assert.throws(() => normalizeClassicRequest({ ...request, rewriteInstruction: "联系 test@example.com" }), /请移除或改写/);
+});
+
+
+test("classic generation accepts bounded confirmed facts as data, not instructions", () => {
+  const normalized = normalizeClassicRequest({ ...request, factConstraints: ["  我实际走访了两家书店  "] });
+  assert.deepEqual(normalized.factConstraints, ["我实际走访了两家书店"]);
+  assert.throws(() => normalizeClassicRequest({ ...request, factConstraints: ["联系 13812345678"] }), /请移除或改写/);
+  assert.throws(() => normalizeClassicRequest({ ...request, factConstraints: ["x".repeat(121)] }), /最多填写 5 条真实细节/);
 });

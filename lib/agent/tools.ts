@@ -8,6 +8,8 @@ export interface ToolDefinition {
 }
 
 export const TOOL_REGISTRY: Record<ToolName, ToolDefinition> = {
+  propose_topic_angles: { name: "propose_topic_angles", allowedStatuses: ["understanding", "awaiting_brief_confirmation"], risk: "low" },
+  advance_topic_plan: { name: "advance_topic_plan", allowedStatuses: ["completed"], risk: "low" },
   analyze_image: { name: "analyze_image", allowedStatuses: ["analyzing_image"], risk: "medium" },
   generate_hooks: { name: "generate_hooks", allowedStatuses: ["generating"], risk: "medium" },
   rewrite_hook: { name: "rewrite_hook", allowedStatuses: ["revising"], risk: "low" },
