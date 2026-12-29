@@ -197,9 +197,13 @@ export default function Home() {
 
   const handleCoachFinalized = React.useCallback((response: GenerateResponse) => {
     if (response.taskId && history.some((item) => item.taskId === response.taskId)) return;
+    const sourceBrief = currentBatchContext?.frozenBrief.topic === response.topic &&
+      currentBatchContext.frozenBrief.platform === response.platform ? currentBatchContext.frozenBrief : undefined;
     const frozenBrief = freezeBrief({ topic: response.topic, platform: response.platform, contentType: response.contentType,
-      targetAudience, emotionTone, wordLimit,
-      imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription });
+      targetAudience: response.targetAudience ?? sourceBrief?.targetAudience ?? targetAudience,
+      emotionTone: response.emotionTone ?? sourceBrief?.emotionTone ?? emotionTone,
+      wordLimit: response.wordLimit ?? sourceBrief?.wordLimit ?? wordLimit,
+      imageDescription: sourceBrief?.imageDescription ?? (imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription) });
     const task = startCreativeTask(frozenBrief, true);
     const batch = withTaskSnapshot(response, task);
     setCoachAssisted(true);
@@ -214,7 +218,7 @@ export default function Home() {
       frozenBrief, platform: batch.platform, contentType: batch.contentType,
       templateVersion: batch.templateVersion, promptVariant: batch.promptVariant });
   }, [addToHistory, startCreativeTask, activeTopicId, topicQueue, history, targetAudience, emotionTone,
-    wordLimit, imageDescriptionDisabled, imageAnalysis?.imageDescription]);
+    wordLimit, imageDescriptionDisabled, imageAnalysis?.imageDescription, currentBatchContext]);
 
   const workbenchBrief = React.useMemo(() => buildWorkbenchBrief({
     topic,
