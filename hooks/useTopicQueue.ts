@@ -27,7 +27,7 @@ export function useTopicQueue() {
     platform: Platform; contentType: ContentType; targetAudience?: string;
     emotionTone?: EmotionTone | ""; wordLimit: number; parentTopicId?: string;
   }) => {
-    if (!rawTopic.trim() || rawTopic.length > 120) return undefined;
+    if (!rawTopic.trim() || rawTopic.length > 120 || items.length >= 30) return undefined;
     const timestamp = new Date().toISOString();
     const item: TopicQueueItem = { id: crypto.randomUUID(), rawTopic: rawTopic.trim(),
       factConstraints: [], status: "inbox", ...options, createdAt: timestamp, updatedAt: timestamp };

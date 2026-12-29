@@ -763,7 +763,7 @@ export default function Home() {
         onOpenHistory={() => setHistoryOpen(true)}
       />
 
-      <TopicQueueBar items={topicQueue.items} activeId={activeTopicId} warning={topicQueue.storageWarning}
+      <TopicQueueBar items={topicQueue.items} activeId={activeTopicId} warning={topicQueue.storageWarning} full={topicQueue.items.length >= 30}
         onAdd={(title) => { const item = addTopic(title); if (item) { track("topic_queued", { platform }); switchTopic(item); } }} onSelect={switchTopic} />
       <main className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 pb-20 md:px-6 md:py-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
         <InputPanel
