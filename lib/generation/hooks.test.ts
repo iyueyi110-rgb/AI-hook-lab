@@ -59,6 +59,6 @@ test("requires exactly ten classic hooks instead of truncating an oversized resu
 });
 
 test("rejects personal details in rewrite source and instruction", () => {
-  assert.throws(() => normalizeClassicRequest({ ...request, rewriteSource: "联系 13812345678" }), /输入包含疑似个人信息/);
-  assert.throws(() => normalizeClassicRequest({ ...request, rewriteInstruction: "联系 test@example.com" }), /输入包含疑似个人信息/);
+  assert.throws(() => normalizeClassicRequest({ ...request, rewriteSource: "联系 13812345678" }), /请移除或改写/);
+  assert.throws(() => normalizeClassicRequest({ ...request, rewriteInstruction: "联系 test@example.com" }), /请移除或改写/);
 });
