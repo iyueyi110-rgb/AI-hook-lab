@@ -56,7 +56,7 @@ function groundedText(value: unknown, max: number, facts: string[]): string {
   return result.replace(UNGROUNDED_NUMBER, (claim, offset: number) => {
     if (claim === "一年" && result.slice(offset, offset + 4) === "一年四季") return claim;
     const normalized = normalizedNumericClaim(claim);
-    const exactClaim = new RegExp(`(?:^|[^0-9])${normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![0-9])`);
+    const exactClaim = new RegExp(`(?:^|[^0-9])${normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
     return facts.some((fact) => exactClaim.test(normalizedNumericClaim(fact))) ? claim : "[填入真实数据]";
   });
 }

@@ -95,3 +95,17 @@ test("does not ground a smaller amount from the suffix of a larger confirmed amo
   assert.ok(!Array.isArray(output));
   assert.match(output.bridgeSentence, /^\[填入真实数据\]可以完成，1200元才是实际预算$/);
 });
+
+
+test("keeps a confirmed year when a month follows it", async () => {
+  const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan",
+    factConstraints: ["2024年3月开始"], adoptedHookId: "date", adoptedHookText: "真实时间" }), {
+    provider: { generate: async () => ({ plans: [{ bridgeSentence: "2024年3月开始",
+      beats: [{ goal: "铺垫", outline: "2024年3月回顾" }, { goal: "总结", outline: "再看变化" }], engagementCue: "你会如何回顾？",
+      followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+        { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] }) },
+  });
+  assert.ok(!Array.isArray(output));
+  assert.equal(output.bridgeSentence, "2024年3月开始");
+  assert.equal(output.beats[0]!.outline, "2024年3月回顾");
+});
