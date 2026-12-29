@@ -80,7 +80,12 @@ export function normalizeClassicRequest(input: GenerateRequest): GenerateRequest
 
   const rewriteSource = typeof input.rewriteSource === "string" ? input.rewriteSource.slice(0, 300) : undefined;
   const rewriteInstruction = typeof input.rewriteInstruction === "string" ? input.rewriteInstruction.slice(0, 300) : undefined;
-  const sensitiveHints = findSensitiveInputHints(`${topic}\n${targetAudience}\n${imageDescription}\n${rewriteSource ?? ""}\n${rewriteInstruction ?? ""}`);
+  if (input.factConstraints !== undefined && (!Array.isArray(input.factConstraints) || input.factConstraints.length > 5 ||
+    input.factConstraints.some((fact) => typeof fact !== "string" || fact.length > 120))) {
+    throw new ClassicRequestError("真实细节无效", "最多填写 5 条真实细节，每条不超过 120 字。");
+  }
+  const factConstraints = input.factConstraints?.map((fact) => fact.trim()).filter(Boolean);
+  const sensitiveHints = findSensitiveInputHints(`${topic}\n${targetAudience}\n${imageDescription}\n${rewriteSource ?? ""}\n${rewriteInstruction ?? ""}\n${factConstraints?.join("\n") ?? ""}`);
   if (sensitiveHints.length > 0) {
     throw new ClassicRequestError(
       "输入包含疑似个人信息",
@@ -100,6 +105,7 @@ export function normalizeClassicRequest(input: GenerateRequest): GenerateRequest
     wordLimit: normalizeWordLimit(input.wordLimit),
     promptVariant: input.promptVariant === "baseline" ? "baseline" : "candidate",
     imageDescription: imageDescription || undefined,
+    factConstraints: factConstraints?.length ? factConstraints : undefined,
     count: input.count === 3 ? 3 : 10,
     rewriteSource,
     rewriteInstruction,

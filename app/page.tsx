@@ -19,7 +19,7 @@ import { TopicQueueBar } from "@/components/TopicQueueBar";
 import { AdoptionBanner } from "@/components/AdoptionBanner";
 import { TopicProgressionPanel } from "@/components/TopicProgressionPanel";
 import type { TopicAngleOption, TopicQueueItem, TopicProgressionPlan } from "@/lib/progression/types";
-import { freezeBrief, withTaskSnapshot, type FrozenBrief } from "@/lib/workbench/taskState";
+import { freezeBrief, isBriefDirty, replaceWithVariant, restoreReplacedHook, withTaskSnapshot, type FrozenBrief } from "@/lib/workbench/taskState";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import {
   createTaskId,
@@ -439,14 +439,16 @@ export default function Home() {
     [anonymousCreatorId, track],
   );
 
-  const performGenerate = React.useCallback(async (regenerate = false, rejectionReasons: string[] = []) => {
-    if ((!topic.trim() && !regenerate) || isAnalyzing || (regenerate && generationPendingRef.current)) return;
+  const performGenerate = React.useCallback(async (regenerate = false, rejectionReasons: string[] = [], override?: Partial<FrozenBrief>) => {
+    if ((!topic.trim() && !override?.topic && !regenerate) || isAnalyzing || (regenerate && generationPendingRef.current)) return;
     const draft = freezeBrief({ topic, platform, contentType, targetAudience, emotionTone, wordLimit,
-      imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription });
+      imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription,
+      factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints,
+      ...override });
     const task = regenerate && currentBatchContext
       ? creativeTasks.find((item) => item.rootTaskId === currentBatchContext.rootTaskId) ?? startCreativeTask(currentBatchContext.frozenBrief)
       : startCreativeTask(draft, !currentBatchContext ||
-        JSON.stringify(currentBatchContext.frozenBrief) !== JSON.stringify(draft));
+        isBriefDirty(draft, currentBatchContext.frozenBrief));
     const brief = task.frozenBrief;
     const taskId = createTaskId();
     const requestId = ++generationRequestIdRef.current;
@@ -618,15 +620,37 @@ export default function Home() {
     [anonymousCreatorId, findHookContext, openFeedback, track, updateHook, history, currentBatchContext, adoptCreativeTask, hooks, topicQueue]
   );
 
+  const handleVariants = (hookId: string, variants: HookResult[]) => {
+    if (!currentBatchContext || activeCreativeTaskRef.current !== currentBatchContext.rootTaskId) return;
+    setHooks((previous) => previous.map((hook) => hook.id === hookId ? { ...hook, variants } : hook));
+    updateHook(hookId, (hook) => ({ ...hook, variants }));
+  };
+
+  const handleRestoreVariant = (hook: HookResult) => {
+    if (!hook.originalHook || !currentBatchContext) return;
+    const restored = restoreReplacedHook(hook);
+    setHooks((previous) => previous.map((item) => item.id === hook.id ? restored : item));
+    updateHook(hook.id, () => restored);
+    if (hook.adopted) adoptCreativeTask(currentBatchContext.rootTaskId, restored);
+  };
+
   const handleVariant = (originalId: string, candidate: HookResult, action: "replace" | "adopt" | "favorite") => {
-    if (!currentBatchContext) return;
+    if (!currentBatchContext || activeCreativeTaskRef.current !== currentBatchContext.rootTaskId) return;
     const rootTaskId = currentBatchContext.rootTaskId;
     const context = { hook: candidate, platform: currentBatchContext.platform, contentType: currentBatchContext.contentType,
       topic: currentBatchContext.frozenBrief.topic, rootTaskId };
     if (action === "favorite") { if (!favorites.includes(candidate.id)) toggleFavorite(candidate.id, context); return; }
-    if (action === "adopt") adoptCreativeTask(rootTaskId, candidate);
-    const next = action === "replace" ? hooks.map((hook) => hook.id === originalId ? candidate : hook) : [...hooks, candidate];
-    const updated = next.map((hook) => ({ ...hook, adopted: action === "adopt" && hook.id === candidate.id }));
+    if (action === "replace") {
+      const original = hooks.find((hook) => hook.id === originalId);
+      if (!original) return;
+      const replacement = replaceWithVariant(original, candidate);
+      setHooks((previous) => previous.map((hook) => hook.id === originalId ? replacement : hook));
+      updateHook(originalId, () => replacement);
+      if (original.adopted) adoptCreativeTask(rootTaskId, replacement);
+      return;
+    }
+    adoptCreativeTask(rootTaskId, candidate);
+    const updated = [...hooks, candidate].map((hook) => ({ ...hook, adopted: hook.id === candidate.id }));
     setHooks(updated);
     addToHistory(withTaskSnapshot({ taskId: createTaskId(), hooks: updated,
       generatedAt: new Date().toISOString(), topic: context.topic, platform: context.platform, contentType: context.contentType },
@@ -675,17 +699,17 @@ export default function Home() {
       const context = findHookContext(hook.id);
       track("hook_copied", {
         anonymousCreatorId,
-        taskId: context?.taskId,
+        taskId: context?.taskId ?? currentTaskId,
         hookId: hook.id,
         style: hook.style,
-        platform: context?.platform,
-        contentType: context?.contentType,
+        platform: context?.platform ?? currentBatchContext?.platform,
+        contentType: context?.contentType ?? currentBatchContext?.contentType,
         templateVersion: hook.templateVersion,
         promptVariant: hook.promptVariant,
         clickScore: hook.clickScore,
       });
     },
-    [anonymousCreatorId, findHookContext, track]
+    [anonymousCreatorId, findHookContext, track, currentBatchContext, currentTaskId]
   );
 
   const handleRejectBatch = React.useCallback(() => {
@@ -751,11 +775,10 @@ export default function Home() {
 
   const regenerateForFeedback = React.useCallback((taskId: string) =>
     currentBatchContext?.taskId === taskId &&
-    JSON.stringify(currentBatchContext.frozenBrief) === JSON.stringify(freezeBrief({
-      topic, platform, contentType, targetAudience, emotionTone, wordLimit,
+    !isBriefDirty({ topic, platform, contentType, targetAudience, emotionTone, wordLimit,
       imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription,
-    })), [currentBatchContext, topic, platform, contentType, targetAudience, emotionTone, wordLimit,
-      imageDescriptionDisabled, imageAnalysis?.imageDescription]);
+      factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints }, currentBatchContext.frozenBrief), [currentBatchContext, topic, platform, contentType, targetAudience, emotionTone, wordLimit,
+      imageDescriptionDisabled, imageAnalysis?.imageDescription, activeTopicId, topicQueue.items]);
 
   const handleFeedbackSkip = React.useCallback(() => {
     const request = feedbackRequest;
@@ -787,6 +810,10 @@ export default function Home() {
     [feedbackRequest, performGenerate, track, regenerateForFeedback],
   );
 
+  const draftDirty = currentBatchContext ? isBriefDirty({ topic, platform, contentType, targetAudience, emotionTone, wordLimit,
+    imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription,
+    factConstraints: topicQueue.items.find((item) => item.id === activeTopicId)?.factConstraints }, currentBatchContext.frozenBrief) : false;
+
   if (!hydrated) return <div className="min-h-screen" aria-label="正在加载创作工作台" />;
 
   return (
@@ -800,7 +827,6 @@ export default function Home() {
 
       <TopicQueueBar items={topicQueue.items} activeId={activeTopicId} warning={topicQueue.storageWarning} full={topicQueue.items.length >= 30}
         onAdd={(title) => { const item = addTopic(title); if (item) { track("topic_queued", { platform }); switchTopic(item); } }} onSelect={switchTopic} onRemove={(item) => {
-          if (!window.confirm(`移除话题“${item.rawTopic}”？该话题的推进计划也将从话题池移除。`)) return;
           topicQueue.remove(item.id);
           if (activeTopicId === item.id) {
             const next = topicQueue.items.find((entry) => entry.id !== item.id);
@@ -826,7 +852,16 @@ export default function Home() {
           onAngles={() => void fetchProgression("angles")}
           angles={angles}
           anglesLoading={progressionLoading}
-          onSelectAngle={(angle) => { setTopic(angle.framedTopic); setTargetAudience(angle.suggestedAudience); setAngles([]); if (activeTopicId) topicQueue.patch(activeTopicId, { framedTopic: angle.framedTopic, selectedAngleLabel: angle.label, status: "framed" }); track("topic_angle_adopted", { platform }); }}
+          onSelectAngle={(angle, fact, generate) => {
+            const factConstraints = fact.trim() ? [fact.trim()] : [];
+            setTopic(angle.framedTopic); setTargetAudience(angle.suggestedAudience);
+            if (activeTopicId) topicQueue.patch(activeTopicId, { framedTopic: angle.framedTopic,
+              selectedAngleLabel: angle.label, factConstraints, status: "framed" });
+            track("topic_angle_adopted", { platform });
+            if (generate) void performGenerate(false, [], { topic: angle.framedTopic,
+              targetAudience: angle.suggestedAudience, factConstraints });
+          }}
+          onClearAngles={() => setAngles([])}
           onImageSelect={handleImageSelect}
           platform={platform}
           setContentType={handleContentTypeChange}
@@ -836,6 +871,7 @@ export default function Home() {
           setTopic={handleTopicChange}
           setWordLimit={setWordLimit}
           status={status}
+          primary={!activeTask?.adoptedHookId && !draftDirty}
           targetAudience={targetAudience}
           topic={topic}
           wordLimit={wordLimit}
@@ -844,19 +880,22 @@ export default function Home() {
         <div aria-live="polite" className="min-w-0 space-y-4">
           {currentBatchContext && <div className="editorial-panel p-3 text-xs text-[var(--color-graphite)]">
             本批快照：{currentBatchContext.frozenBrief.platform} · {currentBatchContext.frozenBrief.contentType} · {currentBatchContext.frozenBrief.wordLimit} 字 · {currentBatchContext.frozenBrief.topic}
-            {(topic.trim() !== currentBatchContext.frozenBrief.topic || platform !== currentBatchContext.frozenBrief.platform) && <div className="mt-2 text-[var(--color-warning)]">左侧输入已修改（草稿），下方候选仍对应上一版主题。<button className="button-secondary ml-2" onClick={() => void performGenerate()} type="button">按新输入生成</button></div>}
+            {draftDirty && <div className="mt-2 text-[var(--color-warning)]">左侧输入已修改（草稿），下方候选仍对应上一版主题。<button className="button-primary ml-2" onClick={() => void performGenerate()} type="button">按新输入生成</button></div>}
           </div>}
           {progressionError && <p role="alert" className="text-sm text-[var(--color-danger)]">{progressionError}</p>}
-          {activeTask?.adoptedHookId && <AdoptionBanner text={activeTask.editedFinalText ?? activeTask.originalText ?? ""} original={activeTask.originalText ?? ""} wordLimit={activeTask.frozenBrief.wordLimit ?? 80}
+          {activeTask?.adoptedHookId && <AdoptionBanner primary={!draftDirty} text={activeTask.editedFinalText ?? activeTask.originalText ?? ""} original={activeTask.originalText ?? ""} wordLimit={activeTask.frozenBrief.wordLimit ?? 80}
             onEdit={(value) => { editCreativeFinal(activeTask.rootTaskId, value);
               progressionRequestIdRef.current += 1; setProgressionLoading(false); setProgressionPlan(null);
               if (activeTopicId) topicQueue.patch(activeTopicId, { progressionPlan: undefined }); }}
             onRestore={() => { editCreativeFinal(activeTask.rootTaskId, undefined);
               progressionRequestIdRef.current += 1; setProgressionLoading(false); setProgressionPlan(null);
               if (activeTopicId) topicQueue.patch(activeTopicId, { progressionPlan: undefined }); }}
+            onCopy={() => track("hook_copied", { anonymousCreatorId, taskId: currentTaskId, platform, kind: "final" })}
             onCancel={() => handleToggleAdopted(activeTask.adoptedHookId!)} onAdvance={() => { const candidate = history.flatMap((item) => item.hooks).find((hook) => hook.id === activeTask.adoptedHookId) ?? hooks.find((hook) => hook.id === activeTask.adoptedHookId); if (candidate) void fetchProgression("plan", candidate); }} />}
           {progressionLoading && <p role="status" className="editorial-panel p-3 text-sm">正在推进话题…</p>}
-          {progressionPlan && <TopicProgressionPanel plan={progressionPlan} facts={factEntries} onFactChange={(step, value) => { const next = { ...factEntries, [step]: value }; setFactEntries(next);
+          {progressionPlan && <TopicProgressionPanel plan={progressionPlan} facts={factEntries}
+            onRegenerate={() => { const candidate = hooks.find((hook) => hook.id === activeTask?.adoptedHookId); if (candidate) void fetchProgression("plan", candidate); }}
+            onCopy={(kind) => track("hook_copied", { anonymousCreatorId, taskId: currentTaskId, platform, kind })} onFactChange={(step, value) => { const next = { ...factEntries, [step]: value }; setFactEntries(next);
             if (activeTopicId) topicQueue.patch(activeTopicId, { factConstraints: [1, 2, 3].map((index) => next[index] ?? "") }); }}
             onAdd={(title) => { if (addTopic(title, activeTopicId ?? undefined)) track("topic_spinoff_created", { platform }); }} onSwitch={(title) => { const item = addTopic(title, activeTopicId ?? undefined); if (item) { track("topic_spinoff_created", { platform }); switchTopic(item); } }} />}
 
@@ -914,6 +953,8 @@ export default function Home() {
               hooks={hooks}
               frozenBrief={currentBatchContext?.frozenBrief}
               onVariant={handleVariant}
+              onVariants={handleVariants}
+              onRestoreOriginal={handleRestoreVariant}
               coachActions={coachActions}
               coachAssisted={coachAssisted}
               coachEnabled={coachEnabled}

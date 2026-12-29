@@ -35,6 +35,8 @@ export interface HookResult {
   scores?: HookScores;
   badcaseTags?: string[];
   adopted?: boolean;
+  variants?: HookResult[];
+  originalHook?: HookResult;
   platformSatisfaction?: PlatformSatisfaction;
   score?: number;
 }
@@ -77,6 +79,7 @@ export interface GenerateRequest {
   wordLimit?: number;
   promptVariant?: "baseline" | "candidate";
   imageDescription?: string;
+  factConstraints?: string[];
   rejectionReasons?: string[];
   count?: 3 | 10;
   rewriteSource?: string;

@@ -11,6 +11,8 @@ interface HookGridProps {
   hooks: HookResult[];
   frozenBrief?: FrozenBrief;
   onVariant?: (originalId: string, candidate: HookResult, action: "replace" | "adopt" | "favorite") => void;
+  onVariants?: (hookId: string, variants: HookResult[]) => void;
+  onRestoreOriginal?: (hook: HookResult) => void;
   favoritedIds: string[];
   onToggleFavorite: (id: string) => void;
   onToggleAdopted: (id: string) => void;
@@ -35,7 +37,7 @@ interface HookGridProps {
 }
 
 export function HookGrid({
-  hooks, frozenBrief, onVariant,
+  hooks, frozenBrief, onVariant, onVariants, onRestoreOriginal,
   favoritedIds,
   onToggleFavorite,
   onToggleAdopted,
@@ -49,6 +51,7 @@ export function HookGrid({
   coachActions,
 }: HookGridProps) {
   const [copiedAll, setCopiedAll] = useState(false);
+  const [expandReasons, setExpandReasons] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -121,11 +124,12 @@ export function HookGrid({
         </div>
         <div className="flex flex-wrap gap-2 self-start sm:justify-end">
           {coachEnabled && !coachActions && onPolish && (
-            <button className="button-primary" onClick={onPolish} type="button">
+            <button className="button-secondary border-[var(--color-ink)]" onClick={onPolish} type="button">
               <ChatCircleDots aria-hidden="true" size={16} weight="bold" />
               比较和改写
             </button>
           )}
+          <button className="button-secondary" onClick={() => setExpandReasons((value) => !value)} type="button">{expandReasons ? "紧凑列表" : "展开全部理由"}</button>
           <button className="button-secondary" onClick={handleCopyAll} type="button">
             {copiedAll ? <Check aria-hidden="true" size={16} weight="bold" /> : <Copy aria-hidden="true" size={16} weight="bold" />}
             {copiedAll ? "已复制全部" : "复制全部"}
@@ -138,6 +142,8 @@ export function HookGrid({
         hook={bestHook}
         frozenBrief={frozenBrief}
         onVariant={onVariant}
+        onVariants={onVariants}
+        onRestoreOriginal={onRestoreOriginal}
         isFavorited={favoritedIds.includes(bestHook.id)}
         onCopy={onCopyHook}
         onSetSatisfaction={onSetSatisfaction}
@@ -150,7 +156,9 @@ export function HookGrid({
         comparisonExplanation={coachActions?.comparisonExplanations[0]}
         onRewrite={coachActions?.onRewrite}
         onSelect={coachActions?.onSelect}
-        recommendationRank={coachActions ? 1 : undefined}
+        recommendationRank={1}
+        expandReason={expandReasons}
+        compact={expandReasons}
         selected={coachActions?.selectedIds.includes(bestHook.id)}
       />
 
@@ -159,6 +167,8 @@ export function HookGrid({
           hook={hook}
           frozenBrief={frozenBrief}
           onVariant={onVariant}
+        onVariants={onVariants}
+        onRestoreOriginal={onRestoreOriginal}
           isFavorited={favoritedIds.includes(hook.id)}
           key={hook.id}
           onCopy={onCopyHook}
@@ -172,7 +182,11 @@ export function HookGrid({
           comparisonExplanation={coachActions ? coachActions.comparisonExplanations[coachActions.recommendedIds.indexOf(hook.id)] : undefined}
           onRewrite={coachActions?.onRewrite}
           onSelect={coachActions?.onSelect}
-          recommendationRank={coachActions && coachActions.recommendedIds.includes(hook.id) ? coachActions.recommendedIds.indexOf(hook.id) + 1 : undefined}
+          recommendationRank={coachActions && coachActions.recommendedIds.includes(hook.id)
+            ? coachActions.recommendedIds.indexOf(hook.id) + 1
+            : !coachActions && hooks.indexOf(hook) < 3 ? hooks.indexOf(hook) + 1 : undefined}
+          expandReason={expandReasons}
+          compact={expandReasons}
           selected={coachActions?.selectedIds.includes(hook.id)}
         />
       ))}

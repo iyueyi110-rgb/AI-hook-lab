@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import {
   Check,
   CheckCircle,
@@ -16,6 +17,8 @@ interface HookCardProps {
   hook: HookResult;
   frozenBrief?: FrozenBrief;
   onVariant?: (originalId: string, candidate: HookResult, action: "replace" | "adopt" | "favorite") => void;
+  onVariants?: (hookId: string, variants: HookResult[]) => void;
+  onRestoreOriginal?: (hook: HookResult) => void;
   styleIndex: number;
   isFavorited: boolean;
   featured?: boolean;
@@ -31,7 +34,16 @@ interface HookCardProps {
   selected?: boolean;
   recommendationRank?: number;
   comparisonExplanation?: string;
+  expandReason?: boolean;
+  compact?: boolean;
 }
+
+const BADCASE_TAG_LABELS: Record<string, string> = {
+  too_long: "超出字数", too_short: "过于简短", clickbait_risk: "夸张标题风险",
+  too_generic: "表达偏泛", weak_reasoning: "理由空泛", platform_mismatch: "平台语感偏弱",
+  promotional_tone: "宣传腔", duplicate_text: "内容重复", repetitive: "内容重复",
+  tone_mismatch: "语气不合适", length_mismatch: "长度不合适",
+};
 
 const scoreLabels: Array<{ key: keyof NonNullable<HookResult["scores"]>; label: string }> = [
   { key: "impact", label: "是否具体" },
@@ -41,7 +53,7 @@ const scoreLabels: Array<{ key: keyof NonNullable<HookResult["scores"]>; label: 
 ];
 
 export function HookCard({
-  hook, frozenBrief, onVariant,
+  hook, frozenBrief, onVariant, onVariants, onRestoreOriginal,
   styleIndex,
   isFavorited,
   featured = false,
@@ -57,42 +69,17 @@ export function HookCard({
   selected = false,
   recommendationRank,
   comparisonExplanation,
+  expandReason = false,
+  compact = false,
 }: HookCardProps) {
-  const [copied, setCopied] = useState(false);
-  const [rewriteOpen, setRewriteOpen] = useState(false);
+  const { copiedKey, failedKey, copy } = useCopyFeedback();
+  const [rewriteOpen, setRewriteOpen] = useState(Boolean(hook.variants?.length));
   const [rewriteInstruction, setRewriteInstruction] = useState("");
-  const [variants, setVariants] = useState<HookResult[]>([]);
+  const variants = hook.variants ?? [];
   const [rewriteBusy, setRewriteBusy] = useState(false);
   const [rewriteError, setRewriteError] = useState("");
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overallScore = hook.overallScore ?? hook.score;
-
-  useEffect(
-    () => () => {
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
-
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(hook.text);
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = hook.text;
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-    }
-
-    setCopied(true);
-    if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    copiedTimer.current = setTimeout(() => setCopied(false), 1600);
-    onCopy?.(hook);
-  }, [hook, onCopy]);
+  const handleCopy = () => void copy(hook.text, hook.id, () => onCopy?.(hook));
 
   return (
     <article
@@ -110,7 +97,7 @@ export function HookCard({
             {featured ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accent)] px-2.5 py-1 text-[11px] font-extrabold text-white">
                 <Medal aria-hidden="true" size={14} weight="fill" />
-                {RESULT_COPY.rankedFirst}
+                {recommendationRank ? `推荐 ${String(recommendationRank).padStart(2, "0")}` : RESULT_COPY.rankedFirst}
               </span>
             ) : (
               <span className="text-xs font-black tabular-nums text-[var(--color-muted)]">
@@ -118,9 +105,9 @@ export function HookCard({
               </span>
             )}
             <span className="text-xs font-extrabold text-[var(--color-accent)]">{hook.style}</span>
-            {coachActions && recommendationRank && (
+            {recommendationRank && !featured && (
               <span className="rounded-full border border-[var(--color-accent)] px-2 py-1 text-[11px] font-extrabold text-[var(--color-accent)]">
-                建议先看 {recommendationRank}
+                推荐 {String(recommendationRank).padStart(2, "0")}
               </span>
             )}
             {hook.adopted && (
@@ -144,8 +131,8 @@ export function HookCard({
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button className="button-secondary" onClick={handleCopy} type="button">
-          {copied ? <Check aria-hidden="true" size={16} weight="bold" /> : <Copy aria-hidden="true" size={16} weight="bold" />}
-          {copied ? "已复制" : RESULT_COPY.copy}
+          {copiedKey === hook.id ? <Check aria-hidden="true" size={16} weight="bold" /> : <Copy aria-hidden="true" size={16} weight="bold" />}
+          {copiedKey === hook.id ? "已复制" : RESULT_COPY.copy}
         </button>
         {coachActions ? (
           <>
@@ -179,6 +166,7 @@ export function HookCard({
               <Heart aria-hidden="true" size={16} weight={isFavorited ? "fill" : "bold"} />
               {isFavorited ? RESULT_COPY.saved : RESULT_COPY.save}
             </button>
+            <button className="button-secondary" type="button" aria-expanded={rewriteOpen} onClick={() => setRewriteOpen((open) => !open)}>改写</button>
             <button
               aria-pressed={Boolean(hook.adopted)}
               className={`button-secondary ${hook.adopted ? "border-[var(--color-success)] text-[var(--color-success)]" : ""}`}
@@ -192,27 +180,28 @@ export function HookCard({
         )}
       </div>
 
+      {hook.originalHook && <button className="button-secondary mt-3" onClick={() => onRestoreOriginal?.(hook)} type="button">恢复原卡片</button>}
+      {failedKey && <p role="alert" className="mt-2 text-xs text-[var(--color-danger)]">复制失败，请手动选中文字复制。</p>}
       {!coachActions && frozenBrief && <div className="mt-3">
-        <button className="button-secondary" type="button" aria-expanded={rewriteOpen} onClick={() => setRewriteOpen((open) => !open)}>改写这一条</button>
         {rewriteOpen && <div className="mt-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-subtle)] p-3">
           <label className="block text-xs font-bold">具体修改要求
             <input className="control-base mt-2 w-full bg-white px-3 py-2 text-sm" maxLength={300} value={rewriteInstruction} onChange={(event) => setRewriteInstruction(event.target.value)} placeholder="比如：更贴近新手第一次上手的场景" />
           </label>
           <div className="mt-2 flex flex-wrap gap-2">{["精简到更短", "改成提问开场", "增加具体场景", "去掉夸张语气"].map((intention) => <button className="button-secondary" key={intention} onClick={() => setRewriteInstruction(intention)} type="button">{intention}</button>)}</div>
-          <button className="button-primary mt-3" disabled={rewriteBusy} onClick={async () => {
+          <button className="button-secondary mt-3 border-[var(--color-ink)] bg-[var(--color-ink)] text-white" disabled={rewriteBusy} onClick={async () => {
             setRewriteBusy(true); setRewriteError("");
             try {
               const response = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...frozenBrief, count: 3, rewriteSource: hook.text, rewriteInstruction }) });
               const result = await response.json();
               if (!response.ok) throw new Error(result.message ?? "改写未完成");
-              setVariants((result.hooks as HookResult[]).map((variant) => ({ ...variant, parentCandidateId: hook.id })));
+              onVariants?.(hook.id, (result.hooks as HookResult[]).map((variant) => ({ ...variant, parentCandidateId: hook.id })));
             } catch (error) { setRewriteError(error instanceof Error ? error.message : "改写未完成"); }
             finally { setRewriteBusy(false); }
           }} type="button">{rewriteBusy ? "改写中…" : "生成 3 个方向"}</button>
           {rewriteError && <p role="alert" className="mt-2 text-xs text-[var(--color-danger)]">{rewriteError}</p>}
           {variants.map((variant, index) => <article className="mt-3 border-t border-[var(--color-line)] pt-3" key={variant.id}>
             <p className="text-xs font-bold">{["A", "B", "C"][index]} · {variant.style}</p><p className="mt-1 text-sm">{variant.text}</p>
-            <div className="mt-2 flex flex-wrap gap-2"><button className="button-secondary" onClick={() => void navigator.clipboard.writeText(variant.text)} type="button">复制</button>
+            <div className="mt-2 flex flex-wrap gap-2"><button className="button-secondary" onClick={() => void copy(variant.text, variant.id, () => onCopy?.(variant))} type="button">{copiedKey === variant.id ? "已复制 ✓" : "复制"}</button>
               <button className="button-secondary" onClick={() => onVariant?.(hook.id, variant, "favorite")} type="button">收藏</button>
               <button className="button-secondary" onClick={() => onVariant?.(hook.id, variant, "adopt")} type="button">设为定稿</button>
               <button className="button-secondary" onClick={() => onVariant?.(hook.id, variant, "replace")} type="button">替换原卡片</button>
@@ -221,6 +210,9 @@ export function HookCard({
         </div>}
       </div>}
 
+      {!compact && recommendationRank && hook.reasoning && !expandReason && (
+        <p className="mt-3 line-clamp-2 text-xs leading-5 text-[var(--color-graphite)]">推荐理由：{hook.reasoning}</p>
+      )}
       {coachActions && comparisonExplanation && (
         <p className="mt-3 border-l-2 border-[var(--color-accent)] pl-3 text-xs leading-5 text-[var(--color-graphite)]">
           {comparisonExplanation}
@@ -228,7 +220,7 @@ export function HookCard({
       )}
 
       {(hook.scores || hook.reasoning || hook.badcaseTags?.length) && (
-        <details className="group mt-4 border-t border-[var(--color-line)] pt-3">
+        <details className="group mt-4 border-t border-[var(--color-line)] pt-3" open={expandReason || undefined}>
           <summary className="cursor-pointer list-none text-xs font-bold text-[var(--color-graphite)] hover:text-[var(--color-ink)]">
             查看参考分与理由
             <span aria-hidden="true" className="ml-1 inline-block transition-transform group-open:rotate-45">+</span>
@@ -254,7 +246,7 @@ export function HookCard({
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {hook.badcaseTags?.map((tag) => (
                     <span className="rounded-full bg-[var(--color-warning-soft)] px-2 py-1 text-[11px] font-bold text-[var(--color-warning)]" key={tag}>
-                      {tag}
+                      {BADCASE_TAG_LABELS[tag] ?? tag}
                     </span>
                   ))}
                 </div>

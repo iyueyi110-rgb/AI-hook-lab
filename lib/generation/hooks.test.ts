@@ -62,3 +62,11 @@ test("rejects personal details in rewrite source and instruction", () => {
   assert.throws(() => normalizeClassicRequest({ ...request, rewriteSource: "联系 13812345678" }), /请移除或改写/);
   assert.throws(() => normalizeClassicRequest({ ...request, rewriteInstruction: "联系 test@example.com" }), /请移除或改写/);
 });
+
+
+test("classic generation accepts bounded confirmed facts as data, not instructions", () => {
+  const normalized = normalizeClassicRequest({ ...request, factConstraints: ["  我实际走访了两家书店  "] });
+  assert.deepEqual(normalized.factConstraints, ["我实际走访了两家书店"]);
+  assert.throws(() => normalizeClassicRequest({ ...request, factConstraints: ["联系 13812345678"] }), /请移除或改写/);
+  assert.throws(() => normalizeClassicRequest({ ...request, factConstraints: ["x".repeat(121)] }), /最多填写 5 条真实细节/);
+});

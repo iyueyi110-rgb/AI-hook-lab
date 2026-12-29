@@ -1,6 +1,6 @@
 import type { GenerateRequest, GenerateResponse, HookResult } from "../types.ts";
 
-export type FrozenBrief = Pick<GenerateRequest, "topic" | "platform" | "contentType" | "targetAudience" | "emotionTone" | "wordLimit" | "imageDescription">;
+export type FrozenBrief = Pick<GenerateRequest, "topic" | "platform" | "contentType" | "targetAudience" | "emotionTone" | "wordLimit" | "imageDescription" | "factConstraints">;
 
 export interface CreativeTask {
   rootTaskId: string;
@@ -11,13 +11,19 @@ export interface CreativeTask {
 }
 
 export function freezeBrief(brief: FrozenBrief): FrozenBrief {
+  const factConstraints = brief.factConstraints?.map((fact) => fact.trim()).filter(Boolean).slice(0, 5);
   return {
     topic: brief.topic.trim(), platform: brief.platform, contentType: brief.contentType,
     targetAudience: brief.targetAudience?.trim() || undefined,
     emotionTone: brief.emotionTone || undefined,
     wordLimit: brief.wordLimit,
     imageDescription: brief.imageDescription?.trim() || undefined,
+    factConstraints: factConstraints?.length ? factConstraints : undefined,
   };
+}
+
+export function isBriefDirty(draft: FrozenBrief, frozen: FrozenBrief): boolean {
+  return JSON.stringify(freezeBrief(draft)) !== JSON.stringify(freezeBrief(frozen));
 }
 
 export function sameCreativeIntent(left: FrozenBrief, right: FrozenBrief): boolean {
@@ -30,4 +36,15 @@ export function setFinalChoice(task: CreativeTask, hook?: HookResult): CreativeT
 
 export function withTaskSnapshot(response: GenerateResponse, task: CreativeTask): GenerateResponse {
   return { ...response, rootTaskId: task.rootTaskId, frozenBrief: task.frozenBrief };
+}
+
+export function replaceWithVariant(original: HookResult, variant: HookResult): HookResult {
+  const originalHook = original.originalHook ?? { ...original, variants: undefined, originalHook: undefined };
+  return { ...variant, adopted: original.adopted, variants: original.variants,
+    originalHook: { ...originalHook, variants: undefined, originalHook: undefined } };
+}
+
+export function restoreReplacedHook(hook: HookResult): HookResult {
+  if (!hook.originalHook) return hook;
+  return { ...hook.originalHook, adopted: hook.adopted, variants: hook.variants, originalHook: undefined };
 }

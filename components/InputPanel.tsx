@@ -41,11 +41,13 @@ interface InputPanelProps {
   wordLimit: number;
   setWordLimit: (n: number) => void;
   status: GenerateStatus;
+  primary?: boolean;
   onGenerate: () => void;
   onAngles: () => void;
   angles: TopicAngleOption[];
   anglesLoading: boolean;
-  onSelectAngle: (angle: TopicAngleOption) => void;
+  onSelectAngle: (angle: TopicAngleOption, fact: string, generate: boolean) => void;
+  onClearAngles: () => void;
   coachEnabled: boolean;
   onClarify: () => void;
   imagePreviewUrl: string | null;
@@ -81,8 +83,9 @@ export function InputPanel({
   wordLimit,
   setWordLimit,
   status,
+  primary = true,
   onGenerate,
-  onAngles, angles, anglesLoading, onSelectAngle,
+  onAngles, angles, anglesLoading, onSelectAngle, onClearAngles,
   coachEnabled,
   onClarify,
   imagePreviewUrl,
@@ -93,6 +96,7 @@ export function InputPanel({
   onClearImage, onImageDescriptionChange, imageDescriptionDisabled, onImageDescriptionDisabledChange,
 }: InputPanelProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [imageOpen, setImageOpen] = useState(Boolean(imagePreviewUrl));
   const [dragActive, setDragActive] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const imageInputId = useId();
@@ -103,7 +107,7 @@ export function InputPanel({
   const canGenerate = topic.trim().length > 0 && !loading && !isAnalyzing;
 
   const selectFile = (file?: File) => {
-    if (file && !loading) onImageSelect(file);
+    if (file && !loading) { setImageOpen(true); onImageSelect(file); }
   };
 
   return (
@@ -149,7 +153,7 @@ export function InputPanel({
         <div>
           <button className="button-secondary" disabled={topic.trim().length < 2 || anglesLoading} onClick={onAngles} type="button">{anglesLoading ? "正在推进…" : "推进 3 个切口"}</button>
           {topic.trim().length > 0 && topic.trim().length < 10 && <p className="mt-1 text-xs text-[var(--color-muted)]">主题较宽，可先推进具体切口。</p>}
-          {angles.length > 0 && <TopicAnglePicker angles={angles} onSelect={onSelectAngle} />}
+          {angles.length > 0 && <TopicAnglePicker angles={angles} onSelect={onSelectAngle} onClose={onClearAngles} />}
         </div>
 
         <fieldset aria-labelledby={platformLabelId}>
@@ -204,9 +208,12 @@ export function InputPanel({
           </div>
         </fieldset>
 
-        <details className="border-t border-[var(--color-line)] pt-4" open={Boolean(imagePreviewUrl) || undefined}>
-          <summary className="cursor-pointer text-xs font-extrabold">内容截图与描述（可选）</summary>
-          <div className="mt-3">        <div>
+        <div className="border-t border-[var(--color-line)] pt-4">
+          <button aria-expanded={imageOpen} className="flex w-full items-center justify-between gap-3 text-left text-xs font-extrabold text-[var(--color-graphite)] hover:text-[var(--color-ink)]" onClick={() => setImageOpen((open) => !open)} type="button">
+            <span className="flex items-center gap-2"><Camera aria-hidden="true" size={16} weight="bold" />内容截图与描述（可选）</span>
+            <span className="flex items-center gap-2 text-[var(--color-muted)]">{imagePreviewUrl ? `已附截图 · ${imageDescriptionDisabled ? "描述已停用" : "描述已启用"}` : "未附截图"}<CaretDown aria-hidden="true" className={`transition-transform ${imageOpen ? "rotate-180" : ""}`} size={14} weight="bold" /></span>
+          </button>
+          {imageOpen && <div className="mt-3">        <div>
           <FieldLabel htmlFor={imageInputId}>内容截图（可选）</FieldLabel>
           <div
             className={`relative overflow-hidden rounded-[10px] border border-dashed transition-colors ${
@@ -319,8 +326,8 @@ export function InputPanel({
             <textarea className="control-base mt-2 w-full p-2 text-sm" value={imageAnalysis.imageDescription} onChange={(event) => onImageDescriptionChange(event.target.value)} />
           </label>}
           {imageAnalysis && <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={imageDescriptionDisabled} onChange={(event) => onImageDescriptionDisabledChange(event.target.checked)} />本次生成不使用图片描述</label>}
-          </div>
-        </details>
+          </div>}
+        </div>
 
         <div className="border-t border-[var(--color-line)] pt-4">
           <button
@@ -415,7 +422,7 @@ export function InputPanel({
         </div>
 
         <button
-          className="button-primary w-full"
+          className={`${primary ? "button-primary" : "button-secondary"} w-full`}
           disabled={!canGenerate}
           onClick={onGenerate}
           type="button"
