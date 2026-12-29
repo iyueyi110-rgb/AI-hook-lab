@@ -764,7 +764,15 @@ export default function Home() {
       />
 
       <TopicQueueBar items={topicQueue.items} activeId={activeTopicId} warning={topicQueue.storageWarning} full={topicQueue.items.length >= 30}
-        onAdd={(title) => { const item = addTopic(title); if (item) { track("topic_queued", { platform }); switchTopic(item); } }} onSelect={switchTopic} />
+        onAdd={(title) => { const item = addTopic(title); if (item) { track("topic_queued", { platform }); switchTopic(item); } }} onSelect={switchTopic} onRemove={(item) => {
+          if (!window.confirm(`移除话题“${item.rawTopic}”？该话题的推进计划也将从话题池移除。`)) return;
+          topicQueue.remove(item.id);
+          if (activeTopicId === item.id) {
+            const next = topicQueue.items.find((entry) => entry.id !== item.id);
+            if (next) switchTopic(next);
+            else { setActiveTopicId(null); try { window.localStorage.removeItem("ai-hook-lab:active-topic:v1"); } catch { /* memory fallback */ } }
+          }
+        }} />
       <main className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 pb-20 md:px-6 md:py-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
         <InputPanel
           coachEnabled={coachEnabled}

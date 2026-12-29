@@ -37,6 +37,7 @@ export function useTopicQueue() {
   const patch = useCallback((id: string, changes: Partial<TopicQueueItem>) => {
     update(items.map((item) => item.id === id ? { ...item, ...changes, id: item.id, updatedAt: new Date().toISOString() } : item));
   }, [items, update]);
+  const remove = useCallback((id: string) => update(items.filter((item) => item.id !== id)), [items, update]);
   const savePlan = useCallback((id: string, plan: TopicProgressionPlan) => patch(id, { progressionPlan: plan, status: "finalized" }), [patch]);
-  return { items, storageWarning, add, patch, savePlan };
+  return { items, storageWarning, add, patch, remove, savePlan };
 }
