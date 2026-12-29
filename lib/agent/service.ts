@@ -564,6 +564,11 @@ export function createCreativeCoachService(dependencies: CreativeCoachDependenci
       run.status = "understanding";
       run.recoverable = undefined;
       run.resumeStatus = undefined;
+    } else if (operation.kind === "progression") {
+      const call = [...run.toolCalls].reverse().find((item) => item.status === "requested" && (item.tool === "propose_topic_angles" || item.tool === "advance_topic_plan"));
+      if (call) call.status = "completed";
+      run.toolResults.push({ callId: call?.id, tool: call?.tool ?? "advance_topic_plan", status: "error",
+        error: { code: "operation_expired", message: "Agent operation lease expired" } });
     } else {
       const resumeStatus = operation.kind === "image"
         ? "analyzing_image" as const
@@ -1105,17 +1110,20 @@ export function createCreativeCoachService(dependencies: CreativeCoachDependenci
         try {
           outcome = await withinTurnDeadline(deadlineAt, () => (dependencies.progress ?? generateTopicProgression)(prepared.input as ProgressionInput));
         } catch (error) {
-          await repository.transaction((state) => {
+          const mapped = providerStatus(error);
+          const response = await repository.transaction((state) => {
             const run = findOwnedRun(state, runId, owner.session.id);
             assertExpectedRevision(run, prepared.revision);
             assertActiveOperation(run, prepared.operationId, "progression");
             run.activeOperation = undefined;
+            run.updatedAt = now().toISOString();
             run.revision += 1;
             const call = run.toolCalls.find((item) => item.id === prepared.callId)!;
             call.status = "completed";
-            run.toolResults.push({ callId: call.id, tool: prepared.tool, status: "error", error: { code: "provider_error", message: "Topic progression failed" } });
+            run.toolResults.push({ callId: call.id, tool: prepared.tool, status: "error", error: { code: mapped.code, message: "Topic progression failed" } });
+            return asResponse(run);
           }, repositoryScope(owner.session));
-          throw error;
+          throw new AgentProviderError(mapped.status, mapped.code, response);
         }
         return repository.transaction((state) => {
           const run = findOwnedRun(state, runId, owner.session.id);

@@ -1051,3 +1051,37 @@ test("topic progression checks revisions and binds the plan to the finalized can
   assert.equal(advanced.run.progressionPlan?.basedOnHookId, reviewed.candidates[0]!.id);
   assert.equal(advanced.run.status, "completed");
 });
+
+test("expired progression lease preserves completed final and can be retried", async () => {
+  const repository = new MemoryAgentRepository();
+  const coach = service({ repository, now: () => new Date("2026-07-19T00:00:00.000Z"), operationLeaseMs: 1_000 });
+  const created = await coach.createRun(undefined, { brief: completeBrief });
+  await repository.transaction((state) => {
+    const run = state.runs.find((item) => item.id === created.response.run.id)!;
+    run.status = "completed";
+    run.selectedCandidateId = "selected";
+    run.candidates = [{ id: "selected", text: "真实开头", style: "场景", reasoning: "真实细节", overallScore: 8,
+      scores: { impact: 8, platformFit: 8, actionability: 8, shareability: 8 }, badcaseTags: [] }];
+    run.activeOperation = { id: "expired-progression", kind: "progression", startedAt: "2020-01-01T00:00:00.000Z" };
+    run.toolCalls.push({ id: "expired-call", tool: "advance_topic_plan", input: {}, status: "requested", createdAt: "2020-01-01T00:00:00.000Z" });
+  });
+  const recovered = await coach.getRun(created.sessionToken, created.response.run.id);
+  assert.equal(recovered.run.status, "completed");
+  assert.equal(recovered.run.selectedCandidateId, "selected");
+  assert.equal(recovered.run.toolResults.at(-1)?.error?.code, "operation_expired");
+  assert.equal(recovered.run.activeOperation, undefined);
+});
+
+test("progression provider failure returns the current revision for retry", async () => {
+  const repository = new MemoryAgentRepository();
+  const coach = service({ repository, progress: async () => { throw new GenerationError("upstream", { status: 503 }); } });
+  const created = await coach.createRun(undefined, { brief: completeBrief });
+  let failure: AgentProviderError | undefined;
+  try { await coach.submitTurn(created.sessionToken, created.response.run.id, created.response.run.revision, { type: "frame_topic" }); }
+  catch (error) { if (error instanceof AgentProviderError) failure = error; else throw error; }
+  assert.ok(failure);
+  const latest = await coach.getRun(created.sessionToken, created.response.run.id);
+  assert.equal(failure.response.run.revision, latest.run.revision);
+  assert.equal(latest.run.activeOperation, undefined);
+  await assert.rejects(() => coach.submitTurn(created.sessionToken, created.response.run.id, latest.run.revision, { type: "frame_topic" }), AgentProviderError);
+});

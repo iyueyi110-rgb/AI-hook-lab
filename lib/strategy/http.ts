@@ -1,5 +1,5 @@
 import type { EvaluationUser } from "../evaluation/types.ts";
-import { DatabaseNotConfiguredError } from "../persistence.ts";
+import { DatabaseNotConfiguredError, isDatabaseMigrationMissingError } from "../persistence.ts";
 import { StrategyTransitionError } from "./domain.ts";
 import {
   getStrategyService,
@@ -111,7 +111,7 @@ function safeError(error: unknown): Response {
           : 502;
     return json({ error: `strategy_extraction_${error.code}`, message: `strategy_extraction_${error.code}` }, status);
   }
-  if (error instanceof DatabaseNotConfiguredError) return json({ error: "database_unavailable", message: "database_unavailable" }, 503);
+  if (error instanceof DatabaseNotConfiguredError || isDatabaseMigrationMissingError(error)) return json({ error: "database_unavailable", message: "database_unavailable" }, 503);
   return json({ error: "internal_error", message: "internal_error" }, 500);
 }
 

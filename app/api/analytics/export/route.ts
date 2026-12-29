@@ -5,7 +5,7 @@ import {
   listCandidateFunnelRows,
 } from "@/lib/candidateAnalytics";
 import { getCurrentEvaluationUser } from "@/lib/evaluation/server";
-import { isDatabaseNotConfiguredError } from "@/lib/persistence";
+import { isDatabaseNotConfiguredError, isDatabaseMigrationMissingError } from "@/lib/persistence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export async function GET(request: Request): Promise<Response> {
       },
     });
   } catch (error) {
-    if (isDatabaseNotConfiguredError(error)) {
+    if (isDatabaseNotConfiguredError(error) || isDatabaseMigrationMissingError(error)) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
     }
     return NextResponse.json({ error: "Export failed" }, { status: 500 });

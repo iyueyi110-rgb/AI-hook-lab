@@ -131,7 +131,7 @@ export default function Home() {
   const restoredTopicRef = React.useRef(false);
   const progressionRequestIdRef = React.useRef(0);
 
-  const switchTopic = (item: TopicQueueItem) => {
+  const switchTopic = React.useCallback((item: TopicQueueItem) => {
     restoredTopicRef.current = true;
     try { window.localStorage.setItem("ai-hook-lab:active-topic:v1", item.id); } catch { /* memory fallback */ }
     generationRequestIdRef.current += 1;
@@ -161,14 +161,14 @@ export default function Home() {
     setCurrentTaskId(latestBatch?.taskId ?? null);
     switchCreativeTask(item.activeRootTaskId ?? null);
     document.getElementById("topic")?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
+  }, [history, switchCreativeTask, generationPendingRef]);
   React.useEffect(() => {
     if (restoredTopicRef.current || !topicQueue.items.length) return;
     const storedId = window.localStorage.getItem("ai-hook-lab:active-topic:v1");
     const item = topicQueue.items.find((entry) => entry.id === storedId) ?? topicQueue.items[0]!;
     const timer = window.setTimeout(() => switchTopic(item), 0);
     return () => window.clearTimeout(timer);
-  });
+  }, [topicQueue.items, switchTopic]);
   const addTopic = (title: string, parentTopicId?: string) => topicQueue.add(title, {
     platform, contentType, targetAudience, emotionTone, wordLimit, parentTopicId,
   });
@@ -891,7 +891,7 @@ export default function Home() {
 
           {status === "loading" && (hooks.length ? <p role="status" className="editorial-panel p-4">正在生成新一批；上一批仍可查看和复制。</p> : <SkeletonCards />)}
 
-          {status === "error" && error && (
+          {(status === "error" || status === "done") && error && (
             <section className="editorial-panel p-5 sm:p-6" role="alert">
               <WarningCircle aria-hidden="true" className="text-[var(--color-danger)]" size={28} weight="fill" />
               <p className="mt-4 text-xs font-extrabold text-[var(--color-danger)]">生成未完成</p>
@@ -903,6 +903,7 @@ export default function Home() {
                 <ArrowClockwise aria-hidden="true" size={16} weight="bold" />
                 重新尝试
               </button>
+              {status === "done" && <button className="button-secondary ml-2" onClick={() => setError(null)} type="button">关闭提示</button>}
             </section>
           )}
 

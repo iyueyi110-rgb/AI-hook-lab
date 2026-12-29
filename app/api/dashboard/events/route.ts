@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendDashboardEvent } from "@/lib/dashboardStore";
-import { isDatabaseNotConfiguredError } from "@/lib/persistence";
+import { isDatabaseNotConfiguredError, isDatabaseMigrationMissingError } from "@/lib/persistence";
 
 export const runtime = "nodejs";
 
@@ -23,9 +23,9 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({ ok: true, event });
   } catch (error) {
-    if (isDatabaseNotConfiguredError(error)) {
+    if (isDatabaseNotConfiguredError(error) || isDatabaseMigrationMissingError(error)) {
       return NextResponse.json(
-        { ok: false, error: "数据库未配置", message: error.message },
+        { ok: false, error: "数据库未配置", message: "数据库尚未准备好，请联系维护者。" },
         { status: 503 },
       );
     }

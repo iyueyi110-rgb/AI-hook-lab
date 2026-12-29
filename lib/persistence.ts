@@ -40,3 +40,7 @@ export function isDatabaseNotConfiguredError(
 ): error is DatabaseNotConfiguredError {
   return error instanceof DatabaseNotConfiguredError;
 }
+
+export function isDatabaseMigrationMissingError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error && error.code === "42P01");
+}
