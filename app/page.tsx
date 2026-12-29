@@ -918,7 +918,9 @@ export default function Home() {
             onCancel={() => handleToggleAdopted(activeTask.adoptedHookId!)} onAdvance={() => { const candidate = history.flatMap((item) => item.hooks).find((hook) => hook.id === activeTask.adoptedHookId) ?? hooks.find((hook) => hook.id === activeTask.adoptedHookId); if (candidate) void fetchProgression("plan", candidate); }} />}
           {progressionLoading && <p role="status" className="editorial-panel p-3 text-sm">正在推进话题…</p>}
           {progressionPlan && <TopicProgressionPanel plan={progressionPlan} facts={factEntries}
-            onRegenerate={() => { const candidate = hooks.find((hook) => hook.id === activeTask?.adoptedHookId); if (candidate) void fetchProgression("plan", candidate); }}
+            onRegenerate={() => { const candidate = hooks.find((hook) => hook.id === activeTask?.adoptedHookId)
+              ?? history.flatMap((item) => item.hooks).find((hook) => hook.id === activeTask?.adoptedHookId);
+              if (candidate) void fetchProgression("plan", candidate); }}
             onCopy={(kind) => track("hook_copied", { anonymousCreatorId, taskId: currentTaskId, platform, kind })} onFactChange={(step, value) => { const next = { ...factEntries, [step]: value }; setFactEntries(next);
             if (activeTopicId) {
               const selectedAngle = topicQueue.items.find((item) => item.id === activeTopicId)?.selectedAngleLabel;
