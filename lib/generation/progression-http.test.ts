@@ -27,3 +27,10 @@ test("topic progression limits trusted IP and persists only hashed usage", async
   const stored = await repository.read();
   assert.doesNotMatch(JSON.stringify(stored), /203\.0\.113\.2|如何做周报/);
 });
+
+test("topic progression rejects oversized bodies without provider work", async () => {
+  let calls = 0;
+  const handler = createTopicProgressionHandler({ env, repository: new MemoryAgentRepository(), generate: async () => { calls++; return []; } });
+  assert.equal((await handler(post({ ...payload, unused: "x".repeat(20_000) }))).status, 413);
+  assert.equal(calls, 0);
+});
