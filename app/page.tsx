@@ -195,7 +195,7 @@ export default function Home() {
     finally { if (requestId === progressionRequestIdRef.current) setProgressionLoading(false); }
   };
 
-  const handleCoachFinalized = React.useCallback((response: GenerateResponse) => {
+  const handleCoachFinalized = React.useCallback((response: GenerateResponse, confirmedImageDescription?: string) => {
     if (response.taskId && history.some((item) => item.taskId === response.taskId)) return;
     const sourceBrief = currentBatchContext?.frozenBrief.topic === response.topic &&
       currentBatchContext.frozenBrief.platform === response.platform ? currentBatchContext.frozenBrief : undefined;
@@ -203,7 +203,7 @@ export default function Home() {
       targetAudience: response.targetAudience ?? sourceBrief?.targetAudience ?? targetAudience,
       emotionTone: response.emotionTone ?? sourceBrief?.emotionTone ?? emotionTone,
       wordLimit: response.wordLimit ?? sourceBrief?.wordLimit ?? wordLimit,
-      imageDescription: sourceBrief?.imageDescription ?? (imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription) });
+      imageDescription: confirmedImageDescription });
     const task = startCreativeTask(frozenBrief, true);
     const selected = response.hooks.length === 1 ? response.hooks[0] : undefined;
     const batch = withTaskSnapshot({ ...response,

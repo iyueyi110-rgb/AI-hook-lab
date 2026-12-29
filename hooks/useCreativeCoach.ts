@@ -47,7 +47,7 @@ type CoachEventType =
   | "agent_strategy_event";
 
 interface UseCreativeCoachOptions {
-  onFinalized?: (response: GenerateResponse) => void;
+  onFinalized?: (response: GenerateResponse, imageDescription?: string) => void;
   track?: (type: CoachEventType, payload: Record<string, unknown>) => void;
 }
 
@@ -132,7 +132,7 @@ export function useCreativeCoach(options: UseCreativeCoachOptions = {}) {
     saveCoachRunId(window.localStorage, next.run.id);
     recordToolEvents(next);
     if (next.finalizedResponse) {
-      onFinalizedRef.current?.(next.finalizedResponse);
+      onFinalizedRef.current?.(next.finalizedResponse, next.run.brief?.imageDescription);
     }
   }, [recordToolEvents]);
 
@@ -166,7 +166,7 @@ export function useCreativeCoach(options: UseCreativeCoachOptions = {}) {
         saveCoachRunId(window.localStorage, next.run.id);
         rememberToolCalls(next);
         if (next.finalizedResponse) {
-          onFinalizedRef.current?.(next.finalizedResponse);
+          onFinalizedRef.current?.(next.finalizedResponse, next.run.brief?.imageDescription);
         }
       }
       return next;
