@@ -28,6 +28,9 @@ export function DrawerShell({
   const titleId = useId();
   const descriptionId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   const previousFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -39,7 +42,17 @@ export function DrawerShell({
     closeRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current();
+      if (event.key !== "Tab") return;
+      const controls = [...(dialogRef.current?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ) ?? [])].filter((element) => element.getClientRects().length > 0);
+      if (!controls.length) { event.preventDefault(); dialogRef.current?.focus(); return; }
+      if (event.shiftKey && document.activeElement === controls[0]) {
+        event.preventDefault(); controls.at(-1)?.focus();
+      } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
+        event.preventDefault(); controls[0]?.focus();
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -48,7 +61,7 @@ export function DrawerShell({
       document.body.style.overflow = previousOverflow;
       previousFocus.current?.focus();
     };
-  }, [onClose, open]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -56,6 +69,7 @@ export function DrawerShell({
     <div className="fixed inset-0 z-50">
       <button
         aria-label="关闭面板"
+        tabIndex={-1}
         className="absolute inset-0 h-full w-full cursor-default bg-black/32"
         onClick={onClose}
         type="button"
@@ -66,6 +80,8 @@ export function DrawerShell({
         aria-modal="true"
         className="drawer-enter absolute bottom-0 right-0 flex max-h-[88dvh] w-full flex-col rounded-t-[14px] border border-[var(--color-line)] bg-[var(--color-surface)] shadow-[var(--shadow-panel)] md:top-0 md:h-full md:max-h-none md:max-w-[520px] md:rounded-none md:border-y-0 md:border-r-0"
         role="dialog"
+        ref={dialogRef}
+        tabIndex={-1}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--color-line)] px-5 py-4 md:px-6">
           <div className="min-w-0">
