@@ -196,6 +196,7 @@ export default function Home() {
   };
 
   const handleCoachFinalized = React.useCallback((response: GenerateResponse) => {
+    if (response.taskId && history.some((item) => item.taskId === response.taskId)) return;
     const frozenBrief = freezeBrief({ topic: response.topic, platform: response.platform, contentType: response.contentType,
       targetAudience, emotionTone, wordLimit,
       imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription });
@@ -212,7 +213,7 @@ export default function Home() {
     setCurrentBatchContext({ taskId: batch.taskId ?? task.rootTaskId, rootTaskId: task.rootTaskId,
       frozenBrief, platform: batch.platform, contentType: batch.contentType,
       templateVersion: batch.templateVersion, promptVariant: batch.promptVariant });
-  }, [addToHistory, startCreativeTask, activeTopicId, topicQueue, targetAudience, emotionTone,
+  }, [addToHistory, startCreativeTask, activeTopicId, topicQueue, history, targetAudience, emotionTone,
     wordLimit, imageDescriptionDisabled, imageAnalysis?.imageDescription]);
 
   const workbenchBrief = React.useMemo(() => buildWorkbenchBrief({
