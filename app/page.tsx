@@ -716,6 +716,14 @@ export default function Home() {
     handleRejectBatch();
   }, [canCoachReject, handleRejectBatch]);
 
+  const regenerateForFeedback = React.useCallback((taskId: string) =>
+    currentBatchContext?.taskId === taskId &&
+    JSON.stringify(currentBatchContext.frozenBrief) === JSON.stringify(freezeBrief({
+      topic, platform, contentType, targetAudience, emotionTone, wordLimit,
+      imageDescription: imageDescriptionDisabled ? undefined : imageAnalysis?.imageDescription,
+    })), [currentBatchContext, topic, platform, contentType, targetAudience, emotionTone, wordLimit,
+      imageDescriptionDisabled, imageAnalysis?.imageDescription]);
+
   const handleFeedbackSkip = React.useCallback(() => {
     const request = feedbackRequest;
     if (!request) return;
@@ -723,9 +731,9 @@ export default function Home() {
     if (request.trigger === "explicit_batch_reject") { pendingRegenerateRef.current = false; setPendingRegenerate(false); }
     setFeedbackRequest(null);
     if (request.trigger === "sampled_before_regenerate" || request.trigger === "explicit_batch_reject") {
-      window.setTimeout(() => void performGenerate(true), 0);
+      window.setTimeout(() => void performGenerate(regenerateForFeedback(request.taskId)), 0);
     }
-  }, [feedbackRequest, performGenerate, track]);
+  }, [feedbackRequest, performGenerate, track, regenerateForFeedback]);
 
   const handleFeedbackSubmit = React.useCallback(
     (submission: CreatorFeedbackSubmission) => {
@@ -740,10 +748,10 @@ export default function Home() {
       if (request.trigger === "sampled_before_regenerate" || request.trigger === "explicit_batch_reject") {
         pendingRegenerateRef.current = false;
         setPendingRegenerate(false);
-        window.setTimeout(() => void performGenerate(true, submission.reasonTags), 0);
+        window.setTimeout(() => void performGenerate(regenerateForFeedback(request.taskId), submission.reasonTags), 0);
       }
     },
-    [feedbackRequest, performGenerate, track],
+    [feedbackRequest, performGenerate, track, regenerateForFeedback],
   );
 
   return (
