@@ -227,7 +227,8 @@ export function canSubmitCoachCommand(
   response: CoachClientResponse | null,
   command: AgentCommand["type"],
 ): boolean {
-  return Boolean(response?.needsInput && response.allowedCommands.includes(command));
+  return Boolean(response?.allowedCommands.includes(command) &&
+    (response.needsInput || (command === "advance_topic" && response.run.status === "completed")));
 }
 
 export function buildCoachEndpoint(kind: CoachEndpoint, id?: string): string {
