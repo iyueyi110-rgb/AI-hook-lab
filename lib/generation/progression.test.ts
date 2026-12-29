@@ -210,3 +210,20 @@ test("distinguishes headcount, per-unit wording and confirmed shorthand followed
     assert.equal(output.bridgeSentence, expected);
   }
 });
+
+test("does not confuse play counts or Taiwan-dollar budgets with per-unit counters", async () => {
+  const payload = (bridgeSentence: string) => ({ plans: [{ bridgeSentence,
+    beats: [{ goal: "铺垫", outline: "先讲数值" }, { goal: "总结", outline: "再讲依据" }], engagementCue: "你怎么想？",
+    followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+      { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] });
+  for (const [fact, phrase, expected] of [
+    ["确认播放2万次", "播放2万五次", "播放[填入真实数据]"],
+    ["预算2万五台币", "预算2万", "预算[填入真实数据]"],
+    ["预算2万五台币", "预算2万五台币", "预算2万五台币"],
+  ]) {
+    const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan", factConstraints: [fact],
+      adoptedHookId: "unit", adoptedHookText: "真实数字" }), { provider: { generate: async () => payload(phrase) } });
+    assert.ok(!Array.isArray(output));
+    assert.equal(output.bridgeSentence, expected);
+  }
+});
