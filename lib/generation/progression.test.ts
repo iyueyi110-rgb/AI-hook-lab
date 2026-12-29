@@ -178,3 +178,16 @@ test("separates per-unit prices and flags unsupported full-width spaced percenta
   assert.ok(!Array.isArray(output));
   assert.equal(output.bridgeSentence, "设备2万一台，但提升[填入真实数据]");
 });
+
+test("a shorthand amount before prose is not downgraded to a smaller confirmed price", async () => {
+  const payload = { plans: [{ bridgeSentence: "2万五买设备",
+    beats: [{ goal: "铺垫", outline: "先讲预算" }, { goal: "总结", outline: "再看设备" }], engagementCue: "你会怎么选？",
+    followUpTopics: [{ type: "pitfall", title: "避坑", relation: "此前" },
+      { type: "deep_dive", title: "深挖", relation: "继续" }, { type: "variant", title: "变体", relation: "替代" }] }] };
+  for (const [fact, expected] of [["预算2万元", "[填入真实数据]买设备"], ["预算2万五", "2万五买设备"]]) {
+    const output = await generateTopicProgression(validateProgressionInput({ ...input, mode: "plan", factConstraints: [fact],
+      adoptedHookId: "short-prose", adoptedHookText: "预算" }), { provider: { generate: async () => payload } });
+    assert.ok(!Array.isArray(output));
+    assert.equal(output.bridgeSentence, expected);
+  }
+});

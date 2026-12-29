@@ -17,7 +17,7 @@ export interface ProgressionInput {
 
 const ANGLE_TYPES: AngleType[] = ["conflict_scene", "counter_intuitive", "concrete_constraint"];
 const FOLLOW_UP_TYPES: FollowUpType[] = ["pitfall", "deep_dive", "variant"];
-const UNGROUNDED_NUMBER = /(?:\d+(?:\.\d+)?|[零一二三四五六七八九十百千万两]+)[ \t\u3000]*(?:万[ \t\u3000]*(?:\d+(?:\.\d+)?|[零一二三四五六七八九十百千两]+(?=(?:[ \t\u3000]*(?:元|倍|%|％|年))|[，。！？,.!?;；\s]|$))(?:[ \t\u3000]*(?:%|％|元|年|倍))?|%|％|元|万|年|倍)/g;
+const UNGROUNDED_NUMBER = /(?:\d+(?:\.\d+)?|[零一二三四五六七八九十百千万两]+)[ \t\u3000]*(?:万[ \t\u3000]*(?:\d+(?:\.\d+)?|[零一二三四五六七八九十百千两]+(?![台件套辆份人条个米]))(?:[ \t\u3000]*(?:%|％|元|年|倍))?|%|％|元|万|年|倍)/g;
 const CHINESE_DIGITS: Record<string, number> = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
 function chineseNumber(value: string): number | undefined {
@@ -56,7 +56,7 @@ function groundedText(value: unknown, max: number, facts: string[]): string {
   return result.replace(UNGROUNDED_NUMBER, (claim, offset: number) => {
     if (claim === "一年" && result.slice(offset, offset + 4) === "一年四季") return claim;
     const normalized = normalizedNumericClaim(claim);
-    const continuation = /万(?:[0-9]+)?$/.test(normalized) ? "(?![0-9.零一二三四五六七八九十百千两])" : "";
+    const continuation = /万(?:[0-9零一二三四五六七八九十百千两]+)?$/.test(normalized) ? "(?![0-9.零一二三四五六七八九十百千两])" : "";
     const exactClaim = new RegExp(`(?:^|[^0-9])${normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${continuation}`);
     return facts.some((fact) => exactClaim.test(normalizedNumericClaim(fact))) ? claim : "[填入真实数据]";
   });
