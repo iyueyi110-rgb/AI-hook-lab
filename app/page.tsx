@@ -418,7 +418,7 @@ export default function Home() {
     const task = regenerate && currentBatchContext
       ? creativeTasks.find((item) => item.rootTaskId === currentBatchContext.rootTaskId) ?? startCreativeTask(currentBatchContext.frozenBrief)
       : startCreativeTask(draft, !currentBatchContext ||
-        currentBatchContext.frozenBrief.topic !== draft.topic || currentBatchContext.frozenBrief.platform !== draft.platform);
+        JSON.stringify(currentBatchContext.frozenBrief) !== JSON.stringify(draft));
     const brief = task.frozenBrief;
     const taskId = createTaskId();
     const requestId = ++generationRequestIdRef.current;
