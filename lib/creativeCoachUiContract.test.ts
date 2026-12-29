@@ -126,3 +126,10 @@ test("changing an unqueued topic clears its old angle fact", async () => {
   const page = await source("app/page.tsx");
   assert.match(page, /if \(!activeTopicId && value !== topic\) setFactEntries\(\{\}\)/);
 });
+
+
+test("collapsed history actions do not confuse the drawer focus loop", async () => {
+  const drawer = await source("components/DrawerShell.tsx");
+  assert.match(drawer, /summary, button:not/);
+  assert.match(drawer, /element\.matches\("summary"\) \|\| !element\.closest\("details:not\(\[open\]\)"\)/);
+});
